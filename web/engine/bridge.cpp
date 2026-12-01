@@ -78,6 +78,7 @@ EXPORT void ne_setChannelSampler(int i, int cutItself, float trimStart, float tr
 }
 EXPORT void ne_setChannelBoost(int i, float gain) { core().setChannelBoost(i, gain); }
 EXPORT void ne_setChannelClip(int i, int resumeMidway) { core().setChannelClip(i, resumeMidway != 0); }
+EXPORT void ne_setChannelSlices(int i, const float* edges, int n) { core().setChannelSlices(i, edges, n); }
 EXPORT void ne_setSequence(const int32_t* data, int len, int loopTicks) {
     std::vector<daw::NoteEvent> notes;
     notes.reserve(static_cast<size_t>(len / 5));

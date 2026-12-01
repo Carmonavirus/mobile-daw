@@ -49,6 +49,11 @@ struct Voice {
     int64_t srcAge = 0;     // source samples rendered so far
     float srcPrev = 0.0f;
     float srcCur = 0.0f;
+    // Sliced samples (sample chop): the part of the sample this voice plays, in frames, and how
+    // long the note lasts (0 = to the end of the slice). sliceHi < 0 means the channel's trim.
+    double sliceLo = -1.0;
+    double sliceHi = -1.0;
+    int64_t sliceGate = 0;
 };
 
 class Synth {
@@ -70,6 +75,8 @@ public:
         v.srcPos = 0.0;
         v.srcAge = 0;
         v.srcPrev = v.srcCur = 0.0f;
+        v.sliceLo = v.sliceHi = -1.0;
+        v.sliceGate = 0;
     }
 
     // Renders one hit of a built-in drum (kick/snare/hat/clap) at C4, full velocity, until it has

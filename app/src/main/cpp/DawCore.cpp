@@ -249,8 +249,9 @@ float Core::sampleTick(Voice& v, const SampleData* data, const SampleShape* shap
         return 0.0f;
     }
     const auto& f = data->frames;
-    const double lo = shape ? shape->start : 0.0;
-    const double hi = shape ? std::min(shape->end, static_cast<double>(f.size())) : static_cast<double>(f.size());
+    const bool sliced = v.sliceHi > 0.0;
+    const double lo = sliced ? v.sliceLo : (shape ? shape->start : 0.0);
+    const double hi = std::min(sliced ? v.sliceHi : (shape ? shape->end : static_cast<double>(f.size())), static_cast<double>(f.size()));
     const double pos = v.phase1;
     const bool forward = v.phase2 >= 0.0;
     // Stop at whichever edge we are travelling towards (flips for reverse playback).
@@ -302,6 +303,17 @@ float Core::sampleTick(Voice& v, const SampleData* data, const SampleShape* shap
         const float e = static_cast<float>(std::clamp(env, 0.0, 1.0));
         s *= e;
         sr *= e;
+    }
+    if (sliced) {
+        // Chops are cut out of the middle of a sound: a 1 ms fade in and 3 ms fade out keep the
+        // cuts from clicking, and the note's end fades the chop out (5 ms).
+        const double rate = static_cast<double>(sampleRate_);
+        const double toEnd = forward ? (hi - pos) : (pos - lo);
+        const float e = static_cast<float>(std::min({1.0, static_cast<double>(v.age) / (0.001 * rate), toEnd / (0.003 * rate)}));
+        s *= e;
+        sr *= e;
+        if (v.sliceGate > 0 && v.age >= v.sliceGate && v.fadeStep == 0.0f)
+            v.fadeStep = 1.0f / (0.005f * static_cast<float>(sampleRate_));
     }
     v.phase1 += v.phase2;  // phase2 holds the signed playback rate for sample voices
     v.age++;               // envelope time advances even though samples bypass Synth::tick
@@ -369,6 +381,16 @@ void Core::setChannelSampler(int index, bool cutItself, float trimStart, float t
 void Core::setChannelBoost(int index, float gain) {
     if (index < 0 || index >= kMaxChannels) return;
     params_[index].boost.store(std::isfinite(gain) ? std::clamp(gain, 0.0f, 64.0f) : 1.0f);
+}
+
+void Core::setChannelSlices(int index, const float* edges, int count) {
+    if (index < 0 || index >= kMaxChannels) return;
+    auto& p = params_[index];
+    const int n = (edges == nullptr || count < 2) ? 0 : std::min(count, kMaxSlices + 1);
+    // Turn slicing off first so the audio thread never reads half-written edges as live.
+    p.sliceCount.store(0);
+    for (int i = 0; i < n; ++i) p.sliceEdges[static_cast<size_t>(i)].store(std::clamp(edges[i], 0.0f, 1.0f));
+    p.sliceCount.store(n > 1 ? n - 1 : 0);
 }
 
 void Core::setChannelClip(int index, bool resumeMidway) {
@@ -501,12 +523,25 @@ void Core::readScope(float* out, int count) const {
     }
 }
 
-Voice* Core::trigger(int channel, int pitch, float velocity, int64_t gateSamples) {
+Voice* Core::trigger(int channel, int pitch, float velocity, int64_t gateSamples, bool preview) {
     if (channel < 0 || channel >= kMaxChannels) return nullptr;
     auto& pool = voices_[channel];
     const int instrument = params_[channel].instrument.load();
+    // A per-note transpose rides on top of the key (see kTuneBias).
+    int tune = 0;
+    if (pitch >= 256) {
+        tune = (pitch >> 8) - kTuneBias;
+        pitch &= 0xFF;
+    }
+    // Sliced sample: the key picks the slice; keys outside the slices stay silent.
+    const int slices = instrument == kSample ? params_[channel].sliceCount.load() : 0;
+    int slice = -1;
+    if (slices > 0) {
+        slice = pitch - kSliceRootKey;
+        if (slice < 0 || slice >= slices) return nullptr;
+    }
     // Channel settings' Pitch transposes every instrument; samples apply it to their playback rate.
-    if (instrument != kSample) pitch = std::clamp(pitch + params_[channel].pitchSemis.load(), 0, 127);
+    if (instrument != kSample) pitch = std::clamp(pitch + tune + params_[channel].pitchSemis.load(), 0, 127);
     if (SoundEngines::handles(instrument)) {
         engines_.noteOn(channel, pitch, velocity, gateSamples);
         return nullptr;
@@ -519,7 +554,8 @@ Voice* Core::trigger(int channel, int pitch, float velocity, int64_t gateSamples
         return nullptr;
     }
     Voice* target = nullptr;
-    if (cut) {
+    if (cut || slice >= 0) {
+        // Chops play one at a time, like pads on a sampler: a new chop chokes the last one.
         // "Cut itself": every hit chokes whatever this channel is still playing (4 ms fade).
         const float step = 1.0f / (0.004f * static_cast<float>(sampleRate_));
         for (auto& v : pool) {
@@ -541,15 +577,30 @@ Voice* Core::trigger(int channel, int pitch, float velocity, int64_t gateSamples
         const SampleData* data = sample_[channel];
         const float rate = data ? data->sampleRate : static_cast<float>(sampleRate_);
         const int transpose = params_[channel].pitchSemis.load();
-        const double step = rate / sampleRate_ * std::pow(2.0, (pitch - 60 + transpose) / 12.0);
+        // Slices play at the sample's own pitch (plus Pitch and the note's transpose); a plain
+        // sample follows the key from C4.
+        const int semis = (slice >= 0 ? 0 : pitch - 60) + transpose + tune;
+        const double step = rate / sampleRate_ * std::pow(2.0, semis / 12.0);
         const SampleShape shape = shapeFor(channel);
+        double lo = shape.start, hi = shape.end;
+        if (slice >= 0 && data && !data->frames.empty()) {
+            const double n = static_cast<double>(data->frames.size());
+            const auto& edges = params_[channel].sliceEdges;
+            lo = std::clamp(static_cast<double>(edges[static_cast<size_t>(slice)].load()), 0.0, 1.0) * n;
+            hi = std::clamp(static_cast<double>(edges[static_cast<size_t>(slice + 1)].load()), 0.0, 1.0) * n;
+            if (hi - lo < 4.0) hi = std::min(n, lo + 4.0);
+            target->sliceLo = lo;
+            target->sliceHi = hi;
+            // A chop stops at the end of its note (previews play the whole chop).
+            target->sliceGate = preview ? 0 : std::max<int64_t>(gateSamples, 1);
+        }
         if (params_[channel].reverse.load()) {
             // Start just inside the trim end so interpolation still has a next sample.
-            const double last = data ? static_cast<double>(data->frames.size()) - 2.0 : shape.end - 2.0;
-            target->phase1 = std::max(shape.start, std::min(shape.end - 1.0, last));
+            const double last = data ? static_cast<double>(data->frames.size()) - 2.0 : hi - 2.0;
+            target->phase1 = std::max(lo, std::min(hi - 1.0, last));
             target->phase2 = -step;  // walk backwards from the trim end
         } else {
-            target->phase1 = shape.start;
+            target->phase1 = lo;
             target->phase2 = step;
         }
     }
@@ -673,7 +724,7 @@ void Core::renderBlock(float* out, int frames, bool withClick) {
             // A held press only stays down on synth channels; everything else plays a short note.
             const bool held = p.hold > 0 && p.channel >= 0 && p.channel < kMaxChannels &&
                               params_[p.channel].instrument.load() == kWavetable;
-            trigger(p.channel, p.pitch, p.velocity, held ? 0 : sampleRate_ / 4);
+            trigger(p.channel, p.pitch, p.velocity, held ? 0 : sampleRate_ / 4, true);
         }
         r = (r + 1) % kPreviewQueue;
         previewRead_.store(r, std::memory_order_release);

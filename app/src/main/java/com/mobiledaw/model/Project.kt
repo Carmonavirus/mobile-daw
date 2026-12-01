@@ -52,6 +52,11 @@ data class Note(
     val length: Int,
     val pitch: Int,
     val velocity: Int = 100,
+    /**
+     * Extra transpose in semitones for this note alone. Used by sample chop groups set an octave
+     * up or down: the key still picks the chop, this changes its pitch.
+     */
+    val tune: Int = 0,
 )
 
 @Serializable
@@ -100,7 +105,17 @@ data class Channel(
     val mixerTrack: Long? = null,
     /** The channel's own effects, heard before its volume and pan. */
     val effects: List<Effect> = emptyList(),
+    /**
+     * Sample chop: edges (0..1 of the whole sample) that cut [sample] into slices. Slice i plays on
+     * key [ChopGen.ROOT_KEY] + i at the sample's own pitch. Empty = a normal sampler channel.
+     */
+    val slices: List<Float> = emptyList(),
+    /** Sample chop: the tempo the sample was cut at (0 = not chopped yet). */
+    val chopBpm: Float = 0f,
 )
+
+/** True for a sampler channel cut into chops. */
+val Channel.isChopped: Boolean get() = instrument == Instrument.SAMPLE && slices.size >= 2
 
 /** The pitch a step on this channel plays. */
 val Channel.stepPitch: Int get() = pitch ?: instrument.defaultPitch

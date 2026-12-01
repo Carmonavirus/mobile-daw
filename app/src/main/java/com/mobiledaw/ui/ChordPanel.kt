@@ -278,12 +278,12 @@ private fun IconButton(onClick: () -> Unit, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun SettingLabel(text: String) {
+internal fun SettingLabel(text: String) {
     Text(text.uppercase(), fontSize = 10.sp, letterSpacing = 1.5.sp, color = DawColors.Muted, modifier = Modifier.padding(end = 8.dp))
 }
 
 @Composable
-private fun NumberStepper(value: Int, min: Int, max: Int, onChange: (Int) -> Unit) {
+internal fun NumberStepper(value: Int, min: Int, max: Int, onChange: (Int) -> Unit) {
     Row(
         Modifier.clip(RoundedCornerShape(50)).background(DawColors.Chip).padding(2.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -309,7 +309,7 @@ private fun StepButton(label: String, enabled: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun PillButton(label: String, filled: Boolean, onClick: () -> Unit) {
+internal fun PillButton(label: String, filled: Boolean, onClick: () -> Unit) {
     Box(
         Modifier
             .clip(RoundedCornerShape(50))

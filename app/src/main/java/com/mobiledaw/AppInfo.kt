@@ -26,6 +26,15 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.11.0", "2026-12-01T08:30:00Z",
+            listOf(
+                "Sample chop in the piano roll: tap Chop, then Load a sample (or chop the sampler channel you're on). The sample is cut on the beat into chops, like a slicer, and lands on its own channel with chop 1 on C4, chop 2 above it and so on.",
+                "Chop by ½ beat, 1 beat, ½ bar, 1 bar or 2 bars. Sample tempo sets where the cuts fall (it's guessed from the loop's length); the lines on the wave show the chops.",
+                "Pick the pattern Length (4, 8 or 16 bars) and Same chops for (1, 2, 4 or 8 bars): those bars repeat the same chops, and the next group gets different ones. Generate picks random chops; the slider goes from Tidy (chops mostly in order) to Wild.",
+                "Each group has its own card: tap to hear it from there, lock it, reroll just that group (↻), or move it up or down an octave (▴ ▾). Keep writes the chops in, Cancel takes them out again.",
+            ),
+        ),
+        Release(
             "0.10.1", "2026-11-17T12:10:00Z",
             listOf(
                 "Export on a PC: Cancel now stops the export straight away, and when an export finishes the screen shows Done so you can close it. Before, the page froze while exporting and could stay stuck on the progress screen.",
