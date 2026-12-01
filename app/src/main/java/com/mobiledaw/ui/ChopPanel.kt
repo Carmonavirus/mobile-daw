@@ -21,7 +21,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -124,7 +135,10 @@ fun ChopPanel(vm: DawViewModel, modifier: Modifier = Modifier) {
                 }
             }
 
-            // One card per repeat group.
+            // One card per repeat group (hold and drag one to reorder).
+            var dragIndex by remember { mutableIntStateOf(-1) }
+            var dragOffset by remember { mutableFloatStateOf(0f) }
+            val stepPx = with(LocalDensity.current) { (128.dp + 8.dp).toPx() }
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -132,9 +146,47 @@ fun ChopPanel(vm: DawViewModel, modifier: Modifier = Modifier) {
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                val count = session.groups.size
+                val groupCount by rememberUpdatedState(count)
+                val target = if (dragIndex < 0) -1 else (dragIndex + (dragOffset / stepPx).roundToInt()).coerceIn(0, count - 1)
                 session.groups.forEachIndexed { i, group ->
                     val bars = ChopGen.groupBarRange(settings, i)
+                    val index by rememberUpdatedState(i)
+                    // Hold a card, then drag it sideways to move that group's chops to another spot.
+                    val dragging = i == dragIndex
+                    val dragMod = Modifier
+                        .zIndex(if (dragging) 1f else 0f)
+                        .graphicsLayer {
+                            if (dragging) {
+                                translationX = dragOffset
+                                scaleX = 1.05f
+                                scaleY = 1.05f
+                                alpha = 0.92f
+                            }
+                        }
+                        .then(
+                            if (!dragging && i == target && target != dragIndex) {
+                                Modifier.border(2.dp, DawColors.Accent, RoundedCornerShape(16.dp))
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .pointerInput(Unit) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = { dragIndex = index; dragOffset = 0f },
+                                onDrag = { change, amount -> change.consume(); dragOffset += amount.x },
+                                onDragEnd = {
+                                    val from = dragIndex
+                                    val to = (from + (dragOffset / stepPx).roundToInt()).coerceIn(0, groupCount - 1)
+                                    dragIndex = -1
+                                    dragOffset = 0f
+                                    if (from >= 0 && to != from) vm.moveChopGroup(from, to)
+                                },
+                                onDragCancel = { dragIndex = -1; dragOffset = 0f },
+                            )
+                        }
                     GroupCard(
+                        modifier = dragMod,
                         title = if (bars.first == bars.last) "Bar ${bars.first}" else "Bars ${bars.first}–${bars.last}",
                         group = group,
                         slices = vm.chopSlices,
@@ -175,7 +227,7 @@ fun ChopPanel(vm: DawViewModel, modifier: Modifier = Modifier) {
                     DawChip("New sample", selected = false, dotColor = null) { picker.launch(CHOP_AUDIO_TYPES) }
                 }
                 Text(
-                    "Each group of bars repeats the same chops; the next group gets new ones. Tap a group to hear it, lock the ones you like, " +
+                    "Each group of bars repeats the same chops; the next group gets new ones. Tap a group to hear it, hold and drag it to move it, lock the ones you like, " +
                         "move a group up or down an octave with ▴ ▾. Set the sample tempo so the lines on the wave fall on its beats.",
                     fontSize = 11.sp,
                     color = DawColors.Muted,
@@ -240,6 +292,7 @@ private fun ChopWave(peaks: List<Float>, edges: List<Float>, modifier: Modifier)
 
 @Composable
 private fun GroupCard(
+    modifier: Modifier = Modifier,
     title: String,
     group: ChopGroup,
     slices: Int,
@@ -251,7 +304,7 @@ private fun GroupCard(
     val shape = RoundedCornerShape(16.dp)
     val locked = group.locked
     Column(
-        Modifier
+        modifier
             .width(128.dp)
             .clip(shape)
             .background(if (locked) DawColors.ChipActive else DawColors.Paper)

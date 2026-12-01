@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.11.2", "2026-12-01T09:30:00Z",
+            listOf(
+                "Chop: hold a group card and drag it left or right to move it. Its chops and octave go to the new spot and the other groups shift over; the card where it will land is outlined while you drag.",
+            ),
+        ),
+        Release(
             "0.11.1", "2026-12-01T09:15:00Z",
             listOf(
                 "Settings: the version log is now folded up so Settings is shorter. Tap Version log to see what changed in each update, and tap it again to hide it.",

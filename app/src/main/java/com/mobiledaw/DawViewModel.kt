@@ -1760,6 +1760,15 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         setChopGroups(s.groups.mapIndexed { i, g -> if (i == index) g.copy(locked = !g.locked) else g })
     }
 
+    /** Drag-to-reorder: group [from]'s chops, octave and lock move to position [to]; the others shift over. */
+    fun moveChopGroup(from: Int, to: Int) {
+        val s = chopGen ?: return
+        if (from !in s.groups.indices || to !in s.groups.indices || from == to) return
+        val list = s.groups.toMutableList()
+        list.add(to, list.removeAt(from))
+        setChopGroups(list)
+    }
+
     /** Moves one repeat group up or down an octave (-2..+2). */
     fun shiftChopOctave(index: Int, delta: Int) {
         val s = chopGen ?: return
