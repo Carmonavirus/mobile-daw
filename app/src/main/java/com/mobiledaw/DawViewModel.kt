@@ -104,6 +104,9 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Which SFZ each engine slot holds. */
     private val loadedSources = arrayOfNulls<String>(NativeEngine.MAX_CHANNELS)
+
+    /** Slice edges each engine slot was last given (sample chop), so unchanged ones aren't resent. */
+    private val sentSlices = arrayOfNulls<List<Float>>(NativeEngine.MAX_CHANNELS)
     private val pendingFontLoads = mutableSetOf<String>()
 
     /** True while a SoundFont is being read into memory (takes a second or two). */
@@ -543,9 +546,6 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private var visible = true
-
-    /** Slice edges each engine slot was last given (sample chop), so unchanged ones aren't resent. */
-    private val sentSlices = arrayOfNulls<List<Float>>(NativeEngine.MAX_CHANNELS)
 
     private fun syncSlices(slot: Int, edges: List<Float>?) {
         if (sentSlices[slot] == edges) return
