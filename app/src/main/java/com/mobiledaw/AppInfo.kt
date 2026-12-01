@@ -26,6 +26,13 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.11.3", "2026-12-01T11:20:00Z",
+            listOf(
+                "Chop: each group card now says how many times its chops repeat (Repeats ×2 for a 2-bar group). The numbers on the card are one bar of chops, and every bar of the group plays them again.",
+                "Chop: Wild really jumps around now. The same chop playing twice in a row is rarer (a little more common towards Tidy), and never three times in a row.",
+            ),
+        ),
+        Release(
             "0.11.2", "2026-12-01T09:30:00Z",
             listOf(
                 "Chop: hold a group card and drag it left or right to move it. Its chops and octave go to the new spot and the other groups shift over; the card where it will land is outlined while you drag.",
