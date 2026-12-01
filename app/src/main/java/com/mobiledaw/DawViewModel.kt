@@ -1552,6 +1552,9 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         val regionEnd: Float = 1f,
         /** The sample's loudness in [CHOP_PEAKS] steps, for the waveform the chop lines sit on. */
         val peaks: List<Float> = emptyList(),
+        /** The selection that gets chopped, in whole bars (at the sample tempo) from the region's start. */
+        val selStart: Int = 0,
+        val selBars: Int = 0,
     )
 
     /** True while the Chop panel is showing (with or without a sample loaded yet). */
@@ -1632,8 +1635,8 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         channel: Channel,
         created: Boolean,
         previousChannelId: Long = channel.id,
-        regionStart: Float = channel.chopFrom,
-        regionEnd: Float = channel.chopTo,
+        regionStart: Float = 0f,
+        regionEnd: Float = 1f,
     ) {
         val path = channel.sample ?: return
         val decoded = decodeSample(path)
@@ -1657,6 +1660,13 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         chopEdit = pianoCheckpoint(channel.id, pattern.id)
         if (mode != PlayMode.PATTERN) switchMode(PlayMode.PATTERN)
         val bpm = if (channel.chopBpm > 0f) channel.chopBpm else com.mobiledaw.model.ChopGen.guessBpm(seconds, project.bpm)
+        // Reopening a chopped channel: pick up the selection it was cut from.
+        if (channel.isChopped && total > 0f) {
+            val bar = 240f / bpm
+            val start = ((channel.chopFrom - regionStart) * total / bar).roundToIntSafe()
+            val bars = ((channel.chopTo - channel.chopFrom) * total / bar).roundToIntSafe()
+            chopGen = chopGen?.copy(selStart = maxOf(0, start), selBars = maxOf(1, bars))
+        }
         rechop(bpm)
         generateChops()
     }
@@ -1680,15 +1690,53 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         return out.map { it / max }
     }
 
-    /** Cuts the sample again (new chop size or sample tempo) and keeps the chops in range. */
+    private fun Float.roundToIntSafe(): Int = if (isFinite()) kotlin.math.round(this).toInt() else 0
+
+    /** Whole bars in the sample (at the sample tempo), at least one. */
+    fun chopRegionBars(bpm: Float = chopChannel?.chopBpm ?: 0f): Int {
+        val s = chopGen ?: return 1
+        if (bpm <= 0f) return 1
+        return maxOf(1, kotlin.math.floor(s.seconds / (240f / bpm) + 0.02f).toInt())
+    }
+
+    /** Longest selection that still fits in the chop limit at this chop size (and its shortest). */
+    fun chopMaxSelBars(): Int = maxOf(chopMinSelBars(), com.mobiledaw.model.ChopGen.MAX_SLICES * chopSettings.chopTicks / TICKS_PER_BAR)
+    fun chopMinSelBars(): Int = com.mobiledaw.model.ChopGen.phraseTicks(chopSettings.chopTicks) / TICKS_PER_BAR
+
+    /**
+     * Cuts the selection again (new selection, chop size or sample tempo). The selection snaps to
+     * whole bars of the sample, stays inside it and holds at most [ChopGen.MAX_SLICES] chops.
+     */
     private fun rechop(bpm: Float) {
-        val s = chopGen ?: return
+        val s0 = chopGen ?: return
+        val regionBars = chopRegionBars(bpm)
+        val min = chopMinSelBars()
+        val wanted = if (s0.selBars <= 0) chopMaxSelBars() else s0.selBars
+        val bars = wanted.coerceIn(min, chopMaxSelBars()).coerceAtMost(maxOf(min, regionBars))
+        val start = s0.selStart.coerceIn(0, maxOf(0, regionBars - bars))
+        val s = s0.copy(selStart = start, selBars = bars)
+        chopGen = s
         val span = s.regionEnd - s.regionStart
-        val edges = com.mobiledaw.model.ChopGen.sliceEdges(s.seconds, bpm, chopSettings.chopTicks)
-            .map { s.regionStart + it * span }
+        val fileSeconds = s.seconds / span
+        val bar = 240f / bpm
+        val from = (s.regionStart + start * bar / fileSeconds).coerceIn(s.regionStart, s.regionEnd)
+        val to = (from + bars * bar / fileSeconds).coerceIn(from, s.regionEnd)
+        val selSeconds = (to - from) * fileSeconds
+        val edges = com.mobiledaw.model.ChopGen.sliceEdges(selSeconds, bpm, chopSettings.chopTicks)
+            .map { from + it * (to - from) }
         updateChannel(s.channelId) {
-            it.copy(slices = edges, chopBpm = bpm, chopFrom = s.regionStart, chopTo = s.regionEnd, trimStart = 0f, trimEnd = 1f)
+            it.copy(slices = edges, chopBpm = bpm, chopFrom = from, chopTo = to, trimStart = 0f, trimEnd = 1f)
         }
+    }
+
+    /** Moves or resizes the part of the sample that's chopped (whole bars). The groups keep their pattern. */
+    fun setChopSelection(startBar: Int, bars: Int) {
+        val s = chopGen ?: return
+        if (startBar == s.selStart && bars == s.selBars) return
+        chopGen = s.copy(selStart = maxOf(0, startBar), selBars = maxOf(1, bars))
+        rechop(chopChannel?.chopBpm?.takeIf { it > 0f } ?: project.bpm.toFloat())
+        val after = chopGen ?: return
+        setChopGroups(com.mobiledaw.model.ChopGen.refit(after.groups, chopSettings, chopSlices))
     }
 
     /** The tempo the sample is cut at; nudging it moves every chop's start. */
