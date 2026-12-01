@@ -15,6 +15,8 @@ data class ChopSettings(
     val groupBars: Int = 4,
     /** 0 = tidy (chops mostly run in order, like the original), 1 = wild (any chop, anywhere). */
     val chaos: Float = 0.4f,
+    /** Each picked chop plays this many times in a row (1, 2, 4 or 8 notes). */
+    val hitRepeat: Int = 1,
 )
 
 /**
@@ -52,6 +54,7 @@ object ChopGen {
     )
     val PATTERN_BARS = listOf(4, 8, 16)
     val GROUP_BARS = listOf(1, 2, 4, 8)
+    val HIT_REPEATS = listOf(1, 2, 4, 8)
 
     /** Settings made consistent: a group holds at least one phrase and fits in the pattern. */
     fun fix(s: ChopSettings): ChopSettings {
@@ -59,7 +62,9 @@ object ChopGen {
         val pattern = s.patternBars.coerceIn(1, MAX_BARS)
         val phraseBars = phraseTicks(chop) / TICKS_PER_BAR
         val group = s.groupBars.coerceIn(phraseBars, maxOf(phraseBars, pattern))
-        return s.copy(chopTicks = chop, patternBars = pattern, groupBars = group, chaos = s.chaos.coerceIn(0f, 1f))
+        val cells = phraseTicks(chop) / chop
+        val hits = HIT_REPEATS.filter { it <= cells }.minByOrNull { abs(it - s.hitRepeat) } ?: 1
+        return s.copy(chopTicks = chop, patternBars = pattern, groupBars = group, chaos = s.chaos.coerceIn(0f, 1f), hitRepeat = hits)
     }
 
     /** The phrase a group repeats: one bar, or one chop when chops are longer than a bar. */
@@ -136,13 +141,18 @@ object ChopGen {
      * loop, with the odd repeat; wild jumps anywhere and stutters more.
      */
     fun phrase(s: ChopSettings, slices: Int, random: Random, avoid: List<Int>? = null): List<Int> {
-        val n = cellsPerPhrase(s)
-        if (slices <= 1) return List(n) { 0 }
+        val total = cellsPerPhrase(s)
+        if (slices <= 1) return List(total) { 0 }
+        // Each pick plays hitRepeat times in a row: pick fewer chops, then repeat each one.
+        val hits = s.hitRepeat.coerceIn(1, total)
+        val n = (total + hits - 1) / hits
+        fun expand(picks: List<Int>) = List(total) { picks[it / hits] }
         val chaos = s.chaos.coerceIn(0f, 1f)
         val keepRun = 0.1f + 0.75f * (1f - chaos)
         // The odd repeated chop (a stutter): a little more often when tidy, rare when wild, and
         // never three of the same in a row.
-        val stutter = 0.1f - 0.06f * chaos
+        // (No stutters when every chop already repeats.)
+        val stutter = if (hits > 1) 0f else 0.1f - 0.06f * chaos
         var best: List<Int> = emptyList()
         repeat(12) {
             val cells = ArrayList<Int>(n)
@@ -160,10 +170,34 @@ object ChopGen {
                     else -> (prev + 1 + random.nextInt(slices - 1)) % slices
                 }
             }
-            best = cells
-            if (avoid == null || cells != avoid) return cells
+            best = expand(cells)
+            if (avoid == null || best != avoid) return best
         }
         return best
+    }
+
+    /**
+     * Cards for chops already in a pattern (e.g. edited in the piano roll): each group's phrase is
+     * read from its first bar, a cell with no chop on its step taking the one before it.
+     */
+    fun groupsFrom(notes: List<Note>, s: ChopSettings, slices: Int): List<ChopGroup> {
+        val cells = cellsPerPhrase(s)
+        return List(groupCount(s)) { g ->
+            val start = g * s.groupBars * TICKS_PER_BAR
+            var last = 0
+            var octave: Int? = null
+            val phrase = List(cells) { k ->
+                val t = start + k * s.chopTicks
+                val n = notes.filter { it.start in t until t + s.chopTicks && it.pitch - ROOT_KEY in 0 until maxOf(1, slices) }
+                    .minByOrNull { it.start }
+                if (n != null) {
+                    last = n.pitch - ROOT_KEY
+                    if (octave == null) octave = n.tune / 12
+                }
+                last
+            }
+            ChopGroup(phrase, octave = (octave ?: 0).coerceIn(MIN_OCTAVE, MAX_OCTAVE))
+        }
     }
 
     /** The pattern's notes: each group's phrase repeated over its bars, at its octave. */

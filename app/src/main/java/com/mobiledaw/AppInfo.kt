@@ -26,6 +26,16 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.11.7", "2026-12-01T13:40:00Z",
+            listOf(
+                "Chop: new Each chop plays ×1 / ×2 / ×4 / ×8. With ×2 every picked chop plays twice in a row (37 37, 34 34, 33 33…), with ×4 four times. Generate follows it.",
+                "Chop: Same chops for is now called Repeat the bar for: how many bars play the same bar of chops before the next group gets new ones.",
+                "Chop: Edit chops in the piano roll keeps the chops and closes the panel, so you can build the pattern yourself like on a slicer: chop 1 is on C4, chop 2 above it and so on. Draw, move, stretch and delete chop notes like any notes.",
+                "Piano roll: tap a key name on the left to hear it. On a chopped sample, that plays the chop on that row.",
+                "Opening Chop again on a chopped sound keeps the notes you edited by hand; nothing is rewritten until you press Generate or change a setting.",
+            ),
+        ),
+        Release(
             "0.11.6", "2026-12-01T12:45:00Z",
             listOf(
                 "Chop: pick which part of the sample gets chopped. The bright part of the waveform is the selection; drag it along the song, drag its edges to make it longer or shorter, or tap somewhere else to jump there. It snaps to whole bars of the sample, and the chops are cut only from that part.",
