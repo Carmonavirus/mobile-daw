@@ -22,6 +22,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -102,7 +104,29 @@ fun ChopPanel(vm: DawViewModel, modifier: Modifier = Modifier) {
         val settings = vm.chopSettings
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
             // The sample, cut into its chops.
-            ChopWave(session.peaks, channel.slices, Modifier.fillMaxWidth().height(54.dp).padding(horizontal = 16.dp, vertical = 6.dp))
+            val bpm = channel.chopBpm.takeIf { it > 0f } ?: vm.project.bpm.toFloat()
+            val regionBars = vm.chopRegionBars(bpm)
+            ChopWave(
+                peaks = session.peaks,
+                edges = channel.slices,
+                regionStart = session.regionStart,
+                regionSpan = session.regionEnd - session.regionStart,
+                barFrac = if (session.seconds > 0f) (240f / bpm) / session.seconds else 1f,
+                regionBars = regionBars,
+                selStart = session.selStart,
+                selBars = session.selBars,
+                minBars = vm.chopMinSelBars(),
+                maxBars = vm.chopMaxSelBars(),
+                onChange = vm::setChopSelection,
+                modifier = Modifier.fillMaxWidth().height(64.dp).padding(start = 16.dp, end = 16.dp, top = 6.dp),
+            )
+            Text(
+                (if (session.selBars == 1) "Bar ${session.selStart + 1}" else "Bars ${session.selStart + 1}–${session.selStart + session.selBars}") +
+                    " of $regionBars chopped · drag to move, drag the edges to resize (up to ${vm.chopMaxSelBars()} bars)",
+                fontSize = 11.sp,
+                color = DawColors.Muted,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
 
             // Generate + play.
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -267,26 +291,128 @@ private fun ChopStart(vm: DawViewModel, onLoad: () -> Unit) {
     }
 }
 
-/** The sample's waveform with a line at each chop. */
+/**
+ * The sample's waveform. The bright part is the selection that gets chopped (with a line at each
+ * chop); the rest is dimmed. Drag the selection to move it, drag its edges to resize it, or tap
+ * somewhere else to move it there. Everything snaps to whole bars of the sample.
+ */
 @Composable
-private fun ChopWave(peaks: List<Float>, edges: List<Float>, modifier: Modifier) {
+private fun ChopWave(
+    peaks: List<Float>,
+    edges: List<Float>,
+    regionStart: Float,
+    regionSpan: Float,
+    /** Width of one bar as a fraction of the waveform. */
+    barFrac: Float,
+    regionBars: Int,
+    selStart: Int,
+    selBars: Int,
+    minBars: Int,
+    maxBars: Int,
+    onChange: (start: Int, bars: Int) -> Unit,
+    modifier: Modifier,
+) {
     val ink = DawColors.Note
     val line = DawColors.InkSoft
     val bg = DawColors.Paper
-    Canvas(modifier.clip(RoundedCornerShape(10.dp))) {
+    val accent = DawColors.Accent
+    val sel by rememberUpdatedState(selStart to selBars)
+    val limits by rememberUpdatedState(Triple(regionBars, minBars, maxBars))
+    val frac by rememberUpdatedState(barFrac)
+    val change by rememberUpdatedState(onChange)
+    val handlePx = with(LocalDensity.current) { 18.dp.toPx() }
+    Canvas(
+        modifier
+            .clip(RoundedCornerShape(10.dp))
+            .pointerInput(Unit) {
+                detectTapGestures { pos ->
+                    val barPx = size.width * frac
+                    if (barPx <= 0f) return@detectTapGestures
+                    val (start, bars) = sel
+                    val tapped = (pos.x / barPx).toInt()
+                    if (tapped !in start until start + bars) {
+                        change(tapped.coerceIn(0, maxOf(0, limits.first - bars)), bars)
+                    }
+                }
+            }
+            .pointerInput(Unit) {
+                // 0 = move, 1 = left edge, 2 = right edge
+                var mode = 0
+                var startSel = 0 to 0
+                var dx = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { pos ->
+                        val barPx = size.width * frac
+                        val (start, bars) = sel
+                        val left = start * barPx
+                        val right = (start + bars) * barPx
+                        mode = when {
+                            kotlin.math.abs(pos.x - right) <= handlePx -> 2
+                            kotlin.math.abs(pos.x - left) <= handlePx -> 1
+                            else -> 0
+                        }
+                        startSel = sel
+                        dx = 0f
+                    },
+                    onHorizontalDrag = { change0, amount ->
+                        change0.consume()
+                        val barPx = size.width * frac
+                        if (barPx <= 0f) return@detectHorizontalDragGestures
+                        dx += amount
+                        val steps = (dx / barPx).roundToInt()
+                        val (regionBars0, min, max) = limits
+                        val (s0, b0) = startSel
+                        when (mode) {
+                            0 -> change((s0 + steps).coerceIn(0, maxOf(0, regionBars0 - b0)), b0)
+                            2 -> change(s0, (b0 + steps).coerceIn(min, minOf(max, maxOf(min, regionBars0 - s0))))
+                            else -> {
+                                val end = s0 + b0
+                                val newStart = (s0 + steps).coerceIn(maxOf(0, end - max), maxOf(0, end - min))
+                                change(newStart, end - newStart)
+                            }
+                        }
+                    },
+                )
+            },
+    ) {
         drawRect(bg)
+        val x0 = (selStart * barFrac * size.width).coerceIn(0f, size.width)
+        val x1 = ((selStart + selBars) * barFrac * size.width).coerceIn(x0, size.width)
+        drawRect(accent.copy(alpha = 0.12f), Offset(x0, 0f), Size(x1 - x0, size.height))
         if (peaks.isNotEmpty()) {
             val w = size.width / peaks.size
             val mid = size.height / 2f
             peaks.forEachIndexed { i, p ->
                 val h = (p * (size.height - 6f)).coerceAtLeast(1f)
-                drawRect(ink.copy(alpha = 0.55f), Offset(i * w, mid - h / 2f), Size(maxOf(1f, w - 0.5f), h))
+                val x = i * w
+                val inSel = x + w / 2f in x0..x1
+                drawRect(ink.copy(alpha = if (inSel) 0.7f else 0.2f), Offset(x, mid - h / 2f), Size(maxOf(1f, w - 0.5f), h))
             }
         }
-        edges.forEachIndexed { i, e ->
-            if (i == 0 || i == edges.lastIndex) return@forEachIndexed
-            val x = e * size.width
-            drawLine(line, Offset(x, 0f), Offset(x, size.height), 1.dp.toPx())
+        // Bar ticks along the bottom, when bars aren't too narrow to see.
+        val barPx = barFrac * size.width
+        if (barPx >= 4.dp.toPx()) {
+            var b = 1
+            while (b * barPx < size.width) {
+                drawLine(line.copy(alpha = 0.35f), Offset(b * barPx, size.height - 5.dp.toPx()), Offset(b * barPx, size.height), 1f)
+                b++
+            }
+        }
+        // Chop lines inside the selection.
+        if (regionSpan > 0f) {
+            edges.forEachIndexed { i, e ->
+                if (i == 0 || i == edges.lastIndex) return@forEachIndexed
+                val x = (e - regionStart) / regionSpan * size.width
+                drawLine(line, Offset(x, 0f), Offset(x, size.height), 1.dp.toPx())
+            }
+        }
+        // Selection edges, with grips.
+        val stroke = 2.dp.toPx()
+        drawRoundRect(accent, Offset(x0, 0f), Size(x1 - x0, size.height), CornerRadius(4.dp.toPx()), style = Stroke(stroke))
+        val gripH = size.height * 0.45f
+        val gripW = 4.dp.toPx()
+        for (x in listOf(x0, x1)) {
+            drawRoundRect(accent, Offset(x - gripW / 2f, (size.height - gripH) / 2f), Size(gripW, gripH), CornerRadius(gripW / 2f))
         }
     }
 }

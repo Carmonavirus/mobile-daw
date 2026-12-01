@@ -26,6 +26,13 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.11.6", "2026-12-01T12:45:00Z",
+            listOf(
+                "Chop: pick which part of the sample gets chopped. The bright part of the waveform is the selection; drag it along the song, drag its edges to make it longer or shorter, or tap somewhere else to jump there. It snaps to whole bars of the sample, and the chops are cut only from that part.",
+                "The selection can be up to 48 chops long (12 bars of 1-beat chops, 6 bars of ½-beat chops, and so on). Before, a long song was only ever chopped from its start.",
+            ),
+        ),
+        Release(
             "0.11.5", "2026-12-01T11:40:00Z",
             listOf(
                 "Fixed: adding a full song (anything longer than about 40 seconds) to the playlist crashed the app, and kept crashing it every time the project opened. Long files now import and show their waveform normally.",
