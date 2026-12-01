@@ -172,7 +172,29 @@ fun SettingsScreen(vm: DawViewModel, onOpenProjects: () -> Unit, onDismiss: () -
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                AppInfo.releases.forEachIndexed { i, release ->
+                // The version log is long, so it starts folded; tap its header to open or close it.
+                var logOpen by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(DawColors.Card)
+                        .border(1.dp, DawColors.Line, RoundedCornerShape(18.dp))
+                        .clickable { logOpen = !logOpen }
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Version log", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = DawColors.Ink)
+                        Text(
+                            if (logOpen) "Tap to hide" else "${AppInfo.releases.size} updates · tap to show what changed",
+                            fontSize = 12.sp, color = DawColors.Muted,
+                        )
+                    }
+                    Text(if (logOpen) "▾" else "▸", fontSize = 18.sp, color = DawColors.InkSoft)
+                }
+                Spacer(Modifier.height(8.dp))
+                if (logOpen) AppInfo.releases.forEachIndexed { i, release ->
                     SectionCard {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("Version ${release.version}", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = DawColors.Ink)
