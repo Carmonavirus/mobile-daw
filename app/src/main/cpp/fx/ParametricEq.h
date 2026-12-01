@@ -41,17 +41,28 @@ public:
 
 private:
     static constexpr int kMaxStages = 4;  // a 48 dB/oct cut is four cascaded 12 dB stages
+    static constexpr int kChunk = 8;     // coefficients are redesigned this often while gliding
     struct Band {
         std::array<Biquad, kMaxStages> stages;
         int stageCount = 0;
         std::array<float, kEqBandParams> last{};
+        BandType type = BandType::Bell;
+        // Frequency, gain and Q glide to their targets (~15 ms) so a jump doesn't click.
+        double freq = 1000, gain = 0, q = 0.7071;
+        double toFreq = 1000, toGain = 0, toQ = 0.7071;
+        bool gliding = false;
+        bool fadingOut = false;  // switched off: glides to 0 dB first, then stops
     };
     void updateBand(int index, const float* p);
+    void design(Band& band) const;
+    void glide(Band& band, int frames);
 
     float sampleRate_ = 48000.0f;
     std::array<Band, kEqBands> bands_{};
     float lastOutput_ = 0.0f;
-    float outputGain_ = 1.0f;
+    float outputGain_ = 1.0f;   // target
+    float outputNow_ = 1.0f;    // smoothed
+    int grid_ = 0;              // position in the current glide chunk
 };
 
 }  // namespace daw::fx

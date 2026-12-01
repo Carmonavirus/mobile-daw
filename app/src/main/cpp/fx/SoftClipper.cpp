@@ -97,6 +97,10 @@ void SoftClipper::process(float* left, float* right, int frames, const float* pa
         gain_ += (gain - gain_) * k;
         threshold_ += (threshold - threshold_) * k;
         post_ += (post - post_) * k;
+        // No hard limit after the filter: the anti-alias filter can ring a little past the
+        // curve's ceiling on hard-driven material (inter-sample overshoot), but clamping it
+        // here would put back the aliasing the oversampling removes (measured: -50 dBc
+        // becomes -25 dBc at +24 dB drive). A true-peak limiter belongs after this, not in it.
         left[i] = run(ch_[0], left[i], gain_, threshold_) * post_;
         right[i] = run(ch_[1], right[i], gain_, threshold_) * post_;
     }

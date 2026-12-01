@@ -25,7 +25,9 @@ constexpr int kMaxSlots = 8;
 constexpr int kSlotParams = 64;
 constexpr int kSpectrumSize = 2048;
 
-enum EffectType : int { kFxNone = 0, kFxEq = 1, kFxPitch = 2, kFxClip = 3, kFxKey = 4 };
+// New effect types go before kFxCount. engine-test/soundcheck_test.cpp fails until each one
+// has a sound check spec (see docs/audio-engineering.md).
+enum EffectType : int { kFxNone = 0, kFxEq = 1, kFxPitch = 2, kFxClip = 3, kFxKey = 4, kFxCount };
 
 static_assert(kEqParamCount <= kSlotParams, "EQ parameters must fit a slot");
 static_assert(kPitchParamCount <= kSlotParams, "pitch parameters must fit a slot");

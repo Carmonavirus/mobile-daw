@@ -38,4 +38,7 @@ for t in notes_test:notestest chord_test:chordtest fx_test:fxtest metronome_test
   src="engine-test/${t%%:*}.cpp"
   [ -f "$src" ] && g++ -std=c++17 -O2 -Wall -Wextra $INC "$src" $CPP/DawCore.cpp $CPP/fx/*.cpp $CPP/wavesynth/*.cpp -I$TP/lame/include $CPP/export/*.cpp "${objs[@]}" "${lame[@]}" -pthread -lm -o "$OUT/${t##*:}"
 done
+# Sound check bench: every mixer effect through the same battery (docs/audio-engineering.md).
+# Only the effects themselves, so it builds in seconds.
+g++ -std=c++17 -O2 -Wall -Wextra -I$CPP engine-test/soundcheck_test.cpp $CPP/fx/*.cpp -pthread -lm -o "$OUT/soundcheck"
 true

@@ -1,4 +1,5 @@
 #include "KeyDetector.h"
+#include "Denormal.h"
 
 #include <algorithm>
 #include <cmath>
@@ -153,6 +154,10 @@ void KeyDetector::process(const float* left, const float* right, int frames, con
             sinceHop_ = 0;
             hopEnergy_ = 0.0;
         }
+    }
+    for (auto& f : filters_) {
+        flushDenormal(f.z1);
+        flushDenormal(f.z2);
     }
 }
 
