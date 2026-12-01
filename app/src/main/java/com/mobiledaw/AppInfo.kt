@@ -32,6 +32,7 @@ object AppInfo {
                 "Chop by ½ beat, 1 beat, ½ bar, 1 bar or 2 bars. Sample tempo sets where the cuts fall (it's guessed from the loop's length); the lines on the wave show the chops.",
                 "Pick the pattern Length (4, 8 or 16 bars) and Same chops for (1, 2, 4 or 8 bars): those bars repeat the same chops, and the next group gets different ones. Generate picks random chops; the slider goes from Tidy (chops mostly in order) to Wild.",
                 "Each group has its own card: tap to hear it from there, lock it, reroll just that group (↻), or move it up or down an octave (▴ ▾). Keep writes the chops in, Cancel takes them out again.",
+                "Chop straight from the playlist: tap an audio clip and pick Chop this sample. The part of the sound the clip uses opens in the Chop tool on a new channel.",
             ),
         ),
         Release(

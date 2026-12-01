@@ -1560,8 +1560,12 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         /** The channel as it was, or null when the panel made it (Cancel then removes it). */
         val originalChannel: Channel?,
         val previousChannelId: Long,
+        /** Length of the part being chopped, in seconds. */
         val seconds: Float,
         val groups: List<com.mobiledaw.model.ChopGroup>,
+        /** The part of the file that's chopped (0..1), e.g. a playlist clip's used part. */
+        val regionStart: Float = 0f,
+        val regionEnd: Float = 1f,
         /** The sample's loudness in [CHOP_PEAKS] steps, for the waveform the chop lines sit on. */
         val peaks: List<Float> = emptyList(),
     )
@@ -1608,21 +1612,49 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         importAudio(listOf(uri)) { imported ->
             val file = imported.firstOrNull() ?: return@importAudio
             if (rackFull()) return@importAudio
-            if (chopGen != null) closeChopGen(keep = true, closePanel = false)
-            val previous = selectedChannelId
-            val id = project.nextId()
-            val channel = Channel(id, "Chop " + shortName(file.name), Instrument.SAMPLE, sample = file.path, cutItself = true)
-            update { it.copy(channels = it.channels + channel) }
-            selectedChannelId = id
-            announceAdded(channel.name)
-            startChop(channel, created = true, previousChannelId = previous)
+            newChopChannel(file.name, file.path)
         }
     }
 
-    private fun startChop(channel: Channel, created: Boolean, previousChannelId: Long = channel.id) {
+    /**
+     * The playlist's audio clip menu → Chop: the clip's sound (the part the clip uses) goes on a
+     * new chop channel and the Chop panel opens on it in the piano roll.
+     */
+    fun chopAudioClip(id: Long) {
+        val clip = project.audioClips.firstOrNull { it.id == id } ?: return
+        if (rackFull()) return
+        val total = clip.sourceSeconds
+        val a = if (total > 0f) (clip.offset / total).coerceIn(0f, 1f) else 0f
+        val b = if (total > 0f) ((clip.offset + clip.seconds) / total).coerceIn(a, 1f) else 1f
+        if (mode != PlayMode.PATTERN) switchMode(PlayMode.PATTERN)
+        showPianoRoll()
+        newChopChannel(clip.name, clip.path, a, if (b - a < 0.001f) 1f else b)
+    }
+
+    private fun newChopChannel(name: String, path: String, regionStart: Float = 0f, regionEnd: Float = 1f) {
+        if (chordGen != null) closeChordGen(keep = true)
+        if (chopGen != null) closeChopGen(keep = true, closePanel = false)
+        chopOpen = true
+        val previous = selectedChannelId
+        val id = project.nextId()
+        val channel = Channel(id, "Chop " + shortName(name), Instrument.SAMPLE, sample = path, cutItself = true)
+        update { it.copy(channels = it.channels + channel) }
+        selectedChannelId = id
+        announceAdded(channel.name)
+        startChop(channel, created = true, previousChannelId = previous, regionStart = regionStart, regionEnd = regionEnd)
+    }
+
+    private fun startChop(
+        channel: Channel,
+        created: Boolean,
+        previousChannelId: Long = channel.id,
+        regionStart: Float = channel.chopFrom,
+        regionEnd: Float = channel.chopTo,
+    ) {
         val path = channel.sample ?: return
         val decoded = decodeSample(path)
-        val seconds = decoded?.let { it.frames.size / it.sampleRate } ?: 0f
+        val total = decoded?.let { it.frames.size / it.sampleRate } ?: 0f
+        val seconds = total * (regionEnd - regionStart)
         if (seconds <= 0f) {
             showPianoNotice("Couldn't read that sound")
             return
@@ -1634,7 +1666,9 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
             previousChannelId = previousChannelId,
             seconds = seconds,
             groups = emptyList(),
-            peaks = decoded?.let { chopPeaks(it.frames) }.orEmpty(),
+            regionStart = regionStart,
+            regionEnd = regionEnd,
+            peaks = decoded?.let { chopPeaks(it.frames, regionStart, regionEnd) }.orEmpty(),
         )
         chopEdit = pianoCheckpoint(channel.id, pattern.id)
         if (mode != PlayMode.PATTERN) switchMode(PlayMode.PATTERN)
@@ -1643,14 +1677,16 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         generateChops()
     }
 
-    private fun chopPeaks(frames: FloatArray): List<Float> {
+    private fun chopPeaks(frames: FloatArray, regionStart: Float, regionEnd: Float): List<Float> {
         val n = CHOP_PEAKS
-        if (frames.isEmpty()) return emptyList()
+        val first = (regionStart * frames.size).toInt().coerceIn(0, frames.size)
+        val size = ((regionEnd * frames.size).toInt().coerceIn(first, frames.size)) - first
+        if (size <= 0) return emptyList()
         val out = FloatArray(n)
-        val per = maxOf(1, frames.size / n)
+        val per = maxOf(1, size / n)
         for (b in 0 until n) {
-            val from = (b.toLong() * frames.size / n).toInt()
-            val to = minOf(frames.size, from + per)
+            val from = first + (b.toLong() * size / n).toInt()
+            val to = minOf(first + size, from + per)
             var peak = 0f
             var i = from
             while (i < to) { val a = kotlin.math.abs(frames[i]); if (a > peak) peak = a; i += 1 }
@@ -1663,8 +1699,12 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
     /** Cuts the sample again (new chop size or sample tempo) and keeps the chops in range. */
     private fun rechop(bpm: Float) {
         val s = chopGen ?: return
+        val span = s.regionEnd - s.regionStart
         val edges = com.mobiledaw.model.ChopGen.sliceEdges(s.seconds, bpm, chopSettings.chopTicks)
-        updateChannel(s.channelId) { it.copy(slices = edges, chopBpm = bpm, trimStart = 0f, trimEnd = 1f) }
+            .map { s.regionStart + it * span }
+        updateChannel(s.channelId) {
+            it.copy(slices = edges, chopBpm = bpm, chopFrom = s.regionStart, chopTo = s.regionEnd, trimStart = 0f, trimEnd = 1f)
+        }
     }
 
     /** The tempo the sample is cut at; nudging it moves every chop's start. */
