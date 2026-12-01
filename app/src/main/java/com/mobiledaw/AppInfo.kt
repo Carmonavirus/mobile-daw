@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.11.1", "2026-12-01T09:15:00Z",
+            listOf(
+                "Settings: the version log is now folded up so Settings is shorter. Tap Version log to see what changed in each update, and tap it again to hide it.",
+            ),
+        ),
+        Release(
             "0.11.0", "2026-12-01T08:30:00Z",
             listOf(
                 "Sample chop in the piano roll: tap Chop, then Load a sample (or chop the sampler channel you're on). The sample is cut on the beat into chops, like a slicer, and lands on its own channel with chop 1 on C4, chop 2 above it and so on.",
