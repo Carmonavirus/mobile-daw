@@ -16,10 +16,17 @@ android {
         applicationId = "com.mobiledaw"
         minSdk = 26
         targetSdk = 35
-        // CI stamps each build with its run number, so every published APK is a newer version.
-        val build = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
-        versionCode = build
-        versionName = "0.3.$build"
+        // The version people see comes from the newest entry of the in-app version log
+        // (AppInfo.releases), so Settings and the log can never disagree. CI's run number is
+        // kept as versionCode (so Android always installs a newer build over an older one)
+        // and shown separately as a small "build N" label.
+        val build = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
+        val changelog = file("src/main/java/com/mobiledaw/AppInfo.kt").readText()
+        val logVersion = Regex("""Release\(\s*"([^"]+)"""").find(changelog)?.groupValues?.get(1)
+            ?: error("No Release(...) entry found in AppInfo.kt")
+        versionCode = build ?: 1
+        versionName = logVersion
+        buildConfigField("String", "BUILD_LABEL", "\"${if (build != null) "build $build" else "local build"}\"")
         buildConfigField("long", "BUILD_TIME", "${System.currentTimeMillis()}L")
 
         externalNativeBuild {

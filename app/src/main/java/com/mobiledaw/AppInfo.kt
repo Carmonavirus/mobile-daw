@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.11.3", "2026-12-01T11:05:00Z",
+            listOf(
+                "Settings: the version at the top now always matches the newest entry in the Version log. The automatic build number is shown separately underneath (e.g. build 270).",
+            ),
+        ),
+        Release(
             "0.11.2", "2026-12-01T09:30:00Z",
             listOf(
                 "Chop: hold a group card and drag it left or right to move it. Its chops and octave go to the new spot and the other groups shift over; the card where it will land is outlined while you drag.",
@@ -461,9 +467,14 @@ object AppInfo {
         ),
     )
 
-    fun versionName(context: Context): String = runCatching {
-        context.packageManager.getPackageInfo(context.packageName, 0).versionName
-    }.getOrNull() ?: "?"
+    /**
+     * The version shown at the top of Settings: always the newest entry of [releases], so it
+     * matches the version log. (The APK's versionName is read from the same entry at build time.)
+     */
+    val version: String get() = releases.first().version
+
+    /** Which CI build this is, e.g. "build 269" for the APK or "build 1a2b3c4" for the web app. */
+    val buildLabel: String get() = BuildConfig.BUILD_LABEL
 
     fun openLatestDownload(context: Context) {
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(LATEST_APK_URL)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

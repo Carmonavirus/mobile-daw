@@ -50,7 +50,7 @@ import com.mobiledaw.ui.theme.ThemeStore
 @Composable
 fun SettingsScreen(vm: DawViewModel, onOpenProjects: () -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
-    val version = remember { AppInfo.versionName(context) }
+    val version = AppInfo.version
     val choice = DawColors.choice
     fun pick(c: ThemeChoice) = ThemeStore.save(context, c)
 
@@ -164,7 +164,7 @@ fun SettingsScreen(vm: DawViewModel, onOpenProjects: () -> Unit, onDismiss: () -
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("Version $version", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = DawColors.Ink)
-                            Text("Built ${AppInfo.buildTime}", fontSize = 12.sp, color = DawColors.Muted)
+                            Text("${AppInfo.buildLabel} · built ${AppInfo.buildTime}", fontSize = 12.sp, color = DawColors.Muted)
                             Text("Update downloads the newest build. Open it and tap Install.", fontSize = 12.sp, color = DawColors.Muted)
                         }
                         Spacer(Modifier.width(8.dp))
