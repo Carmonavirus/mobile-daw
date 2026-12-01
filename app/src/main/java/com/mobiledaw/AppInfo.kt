@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.11.1", "2026-12-01T09:30:00Z",
+            listOf(
+                "Chop: hold a group card and drag it left or right to move it. Its chops and octave go to the new spot and the other groups shift over; the card where it will land is outlined while you drag.",
+            ),
+        ),
+        Release(
             "0.11.0", "2026-12-01T08:30:00Z",
             listOf(
                 "Sample chop in the piano roll: tap Chop, then Load a sample (or chop the sampler channel you're on). The sample is cut on the beat into chops, like a slicer, and lands on its own channel with chop 1 on C4, chop 2 above it and so on.",
