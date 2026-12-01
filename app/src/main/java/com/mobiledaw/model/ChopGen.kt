@@ -140,7 +140,9 @@ object ChopGen {
         if (slices <= 1) return List(n) { 0 }
         val chaos = s.chaos.coerceIn(0f, 1f)
         val keepRun = 0.1f + 0.75f * (1f - chaos)
-        val stutter = 0.06f + 0.2f * chaos
+        // The odd repeated chop (a stutter): a little more often when tidy, rare when wild, and
+        // never three of the same in a row.
+        val stutter = 0.1f - 0.06f * chaos
         var best: List<Int> = emptyList()
         repeat(12) {
             val cells = ArrayList<Int>(n)
@@ -150,10 +152,12 @@ object ChopGen {
             for (k in 1 until n) {
                 val r = random.nextFloat()
                 val prev = cells.last()
+                val twice = cells.size >= 2 && cells[cells.size - 2] == prev
                 cells += when {
                     r < keepRun -> (prev + 1) % slices
-                    r < keepRun + stutter -> prev
-                    else -> random.nextInt(slices)
+                    r < keepRun + stutter && !twice -> prev
+                    // A jump: anywhere in the sample but the chop that just played.
+                    else -> (prev + 1 + random.nextInt(slices - 1)) % slices
                 }
             }
             best = cells

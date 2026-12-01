@@ -188,6 +188,7 @@ fun ChopPanel(vm: DawViewModel, modifier: Modifier = Modifier) {
                     GroupCard(
                         modifier = dragMod,
                         title = if (bars.first == bars.last) "Bar ${bars.first}" else "Bars ${bars.first}–${bars.last}",
+                        bars = (bars.last - bars.first + 1) / maxOf(1, ChopGen.phraseTicks(settings.chopTicks) / com.mobiledaw.model.TICKS_PER_BAR),
                         group = group,
                         slices = vm.chopSlices,
                         onTap = { vm.playChopGroup(i) },
@@ -227,7 +228,7 @@ fun ChopPanel(vm: DawViewModel, modifier: Modifier = Modifier) {
                     DawChip("New sample", selected = false, dotColor = null) { picker.launch(CHOP_AUDIO_TYPES) }
                 }
                 Text(
-                    "Each group of bars repeats the same chops; the next group gets new ones. Tap a group to hear it, hold and drag it to move it, lock the ones you like, " +
+                    "The chops on a card are one bar; every bar in that group plays them again, and the next group gets new ones. Tap a group to hear it, hold and drag it to move it, lock the ones you like, " +
                         "move a group up or down an octave with ▴ ▾. Set the sample tempo so the lines on the wave fall on its beats.",
                     fontSize = 11.sp,
                     color = DawColors.Muted,
@@ -294,6 +295,8 @@ private fun ChopWave(peaks: List<Float>, edges: List<Float>, modifier: Modifier)
 private fun GroupCard(
     modifier: Modifier = Modifier,
     title: String,
+    /** How many times the group's one-bar phrase plays (its bars). */
+    bars: Int,
     group: ChopGroup,
     slices: Int,
     onTap: () -> Unit,
@@ -320,6 +323,13 @@ private fun GroupCard(
             Spacer(Modifier.weight(1f))
             SmallButton(onReroll) { Text("↻", fontSize = 15.sp, color = DawColors.InkSoft) }
         }
+        // The chops of one bar; every bar of the group plays these same chops.
+        Text(
+            if (bars > 1) "Repeats ×$bars" else "Plays once",
+            fontSize = 10.sp,
+            color = DawColors.Muted,
+            maxLines = 1,
+        )
         Text(
             group.cells.joinToString(" ") { "${it + 1}" },
             fontSize = 11.sp,
