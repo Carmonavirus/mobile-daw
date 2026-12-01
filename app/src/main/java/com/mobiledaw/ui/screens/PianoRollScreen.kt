@@ -74,6 +74,7 @@ import com.mobiledaw.model.TICKS_PER_STEP
 import com.mobiledaw.model.isBlackKey
 import com.mobiledaw.model.inScale
 import com.mobiledaw.model.noteName
+import com.mobiledaw.model.isChopped
 import com.mobiledaw.ui.DawChip
 import com.mobiledaw.ui.rightMouseTarget
 import com.mobiledaw.ui.Wheel
@@ -150,6 +151,11 @@ fun PianoRollScreen(vm: DawViewModel, showPatternBar: Boolean = true) {
             com.mobiledaw.ui.ChordPanel(vm, Modifier.heightIn(max = 430.dp))
             return@Column
         }
+        // Chop panel (sample slicer + chop pattern generator), the same way.
+        if (vm.chopOpen) {
+            com.mobiledaw.ui.ChopPanel(vm, Modifier.heightIn(max = 470.dp))
+            return@Column
+        }
 
         // One compact row: grid size (dropdown), note labels and the Chords button.
         Row(
@@ -172,6 +178,7 @@ fun PianoRollScreen(vm: DawViewModel, showPatternBar: Boolean = true) {
                 vm.changeShowWaveform(!vm.showWaveform)
             }
             DawChip("Chords", selected = false, dotColor = DawColors.Note) { vm.openChordGen() }
+            DawChip("Chop", selected = false, dotColor = DawColors.Note) { vm.openChopGen() }
             // Loop: repeat the 4 bars holding the notes into the next 4 bars.
             DawChip("Loop bars", selected = false, dotColor = null) { vm.loopBars() }
             // Copy this sound's notes, then pick another sound above and Paste.
@@ -252,6 +259,9 @@ private fun PianoRollCanvas(vm: DawViewModel, modifier: Modifier) {
     val labelAll = vm.labelAllNotes
     // A whole drum kit plays a different drum on every row, so name the drums on their rows.
     val drumKit = vm.isWholeDrumKit(channel)
+    // A chopped sample plays chop N on each row from C4 up, so name the chops on their rows.
+    val chopRows = if (channel.isChopped) channel.slices.size - 1 else 0
+    val chopNoteLabels = remember { HashMap<String, TextLayoutResult>() }
     val drumStyle = TextStyle(fontSize = 9.sp, color = DawColors.Muted)
     val drumLabels = remember { HashMap<Int, TextLayoutResult>() }
     val barStyle = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = DawColors.InkSoft)
@@ -270,7 +280,8 @@ private fun PianoRollCanvas(vm: DawViewModel, modifier: Modifier) {
         // Center the view on the selected channel's notes when it changes.
         // Also when the Chords panel opens: fit the progression in view.
         val chordsOpen = vm.chordGen != null
-        LaunchedEffect(channel.id, chordsOpen) {
+        val chopsOpen = vm.chopGen != null
+        LaunchedEffect(channel.id, chordsOpen, chopsOpen) {
             val notes = pattern.notesFor(channel.id)
             val center = if (notes.isEmpty()) channel.stepPitch else notes.map { it.pitch }.average().roundToInt()
             scrollY = ((HIGHEST_PITCH - center) * rowH - heightPx / 2f).coerceIn(0f, (contentHeight - heightPx).coerceAtLeast(0f))
@@ -278,6 +289,10 @@ private fun PianoRollCanvas(vm: DawViewModel, modifier: Modifier) {
             vm.chordGen?.let { s ->
                 val span = (s.slots.size * vm.chordSettings.lengthTicks).coerceIn(TICKS_PER_BAR, TICKS_PER_BAR * 4)
                 pxPerTick = (widthPx - gutter) / span
+            }
+            // Chops: show the first repeat group's bars (up to 4).
+            if (vm.chopGen != null) {
+                pxPerTick = (widthPx - gutter) / (vm.chopSettings.groupBars.coerceIn(1, 4) * TICKS_PER_BAR)
             }
         }
 
@@ -627,6 +642,11 @@ private fun PianoRollCanvas(vm: DawViewModel, modifier: Modifier) {
                     val layout = cache.getOrPut(p) { measurer.measure(noteName(p), if (isRoot) rootStyle else gutterStyle) }
                     drawText(layout, topLeft = Offset(4.dp.toPx(), y + (rowH - layout.size.height) / 2f))
                 }
+                val chop = p - com.mobiledaw.model.ChopGen.ROOT_KEY
+                if (chop in 0 until chopRows) {
+                    val layout = drumLabels.getOrPut(-1 - chop) { measurer.measure("Chop ${chop + 1}", drumStyle) }
+                    drawText(layout, topLeft = Offset(gutter + 4.dp.toPx(), y + (rowH - layout.size.height) / 2f))
+                }
                 if (drumKit) {
                     com.mobiledaw.sound.SoundFontLibrary.GM_DRUMS[p]?.let { name ->
                         val layout = drumLabels.getOrPut(p) { measurer.measure(name, drumStyle) }
@@ -722,7 +742,16 @@ private fun PianoRollCanvas(vm: DawViewModel, modifier: Modifier) {
                     if (hoverEdge) drawCircle(DawColors.Accent, barH * 0.38f, Offset(x + w - barH / 2f, y + barH / 2f))
                 }
 
-                val label = labels.getOrPut(n.pitch) { measurer.measure(noteName(n.pitch), labelStyle) }
+                val chopNo = n.pitch - com.mobiledaw.model.ChopGen.ROOT_KEY
+                val label = if (chopNo in 0 until chopRows || n.tune != 0) {
+                    // Chops: their number, plus the octave when the note is shifted.
+                    val octave = n.tune / 12
+                    val text = (if (chopNo in 0 until chopRows) "${chopNo + 1}" else noteName(n.pitch)) +
+                        (if (octave > 0) " +$octave" else if (octave < 0) " $octave" else "")
+                    chopNoteLabels.getOrPut(text) { measurer.measure(text, labelStyle) }
+                } else {
+                    labels.getOrPut(n.pitch) { measurer.measure(noteName(n.pitch), labelStyle) }
+                }
                 val pillW = label.size.width + 8.dp.toPx()
                 val pillH = label.size.height + 1.dp.toPx()
                 if (w > pillW + 4.dp.toPx()) {

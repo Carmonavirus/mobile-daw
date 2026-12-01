@@ -30,6 +30,9 @@ object NativeEngine {
     external fun setChannelBoost(index: Int, gain: Float)
     external fun setChannelClip(index: Int, resumeMidway: Boolean)
 
+    /** Sample chop: slice edges (0..1 of the sample) for a sampler slot; slice i plays on key 60 + i. Null or < 2 edges = off. */
+    external fun setChannelSlices(index: Int, edges: FloatArray?)
+
     /** [events] is flat: channel, startTick, lengthTicks, pitch, velocity (0..127) per note. */
     external fun setSequence(events: IntArray, loopTicks: Int)
     external fun previewNote(channel: Int, pitch: Int, velocity: Int)

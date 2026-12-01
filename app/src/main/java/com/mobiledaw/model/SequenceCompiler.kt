@@ -49,11 +49,17 @@ object SequenceCompiler {
             if (slot < maxSlots) slot to clip else null
         }
 
+    /** The key, plus the note's own transpose packed above it (cpp DawCore.h kTuneBias). */
+    fun enginePitch(n: Note): Int =
+        if (n.tune == 0) n.pitch else n.pitch.coerceIn(0, 127) + (n.tune.coerceIn(-48, 48) + TUNE_BIAS) * 256
+
+    private const val TUNE_BIAS = 64
+
     private fun add(out: MutableList<Int>, channel: Int, start: Int, n: Note, maxLength: Int) {
         out += channel
         out += start
         out += n.length.coerceIn(1, maxOf(1, maxLength))
-        out += n.pitch
+        out += enginePitch(n)
         out += n.velocity.coerceIn(1, 127)
     }
 }

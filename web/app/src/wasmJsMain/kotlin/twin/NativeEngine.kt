@@ -32,6 +32,7 @@ object NativeEngine {
     }
     fun setChannelBoost(index: Int, gain: Float) { Engine.call(BOTH, "ne_setChannelBoost", index, gain) }
     fun setChannelClip(index: Int, resumeMidway: Boolean) { Engine.call(BOTH, "ne_setChannelClip", index, resumeMidway) }
+    fun setChannelSlices(index: Int, edges: FloatArray?) { Engine.call(BOTH, "ne_setChannelSlices", index, edges ?: FloatArray(0)) }
     fun setSequence(events: IntArray, loopTicks: Int) { Engine.call(BOTH, "ne_setSequence", events, loopTicks) }
     fun previewNote(channel: Int, pitch: Int, velocity: Int) { Engine.call(LIVE, "ne_previewNote", channel, pitch, velocity) }
     fun setSample(slot: Int, frames: FloatArray?, right: FloatArray?, sampleRate: Float) {

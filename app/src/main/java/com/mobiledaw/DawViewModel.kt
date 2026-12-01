@@ -15,6 +15,7 @@ import com.mobiledaw.audio.Recorder
 import com.mobiledaw.audio.StretchCache
 import com.mobiledaw.audio.WavDecoder
 import com.mobiledaw.model.stepPitch
+import com.mobiledaw.model.isChopped
 import com.mobiledaw.model.KitLibrary
 import com.mobiledaw.model.AudioClip
 import com.mobiledaw.model.Channel
@@ -103,6 +104,9 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Which SFZ each engine slot holds. */
     private val loadedSources = arrayOfNulls<String>(NativeEngine.MAX_CHANNELS)
+
+    /** Slice edges each engine slot was last given (sample chop), so unchanged ones aren't resent. */
+    private val sentSlices = arrayOfNulls<List<Float>>(NativeEngine.MAX_CHANNELS)
     private val pendingFontLoads = mutableSetOf<String>()
 
     /** True while a SoundFont is being read into memory (takes a second or two). */
@@ -543,6 +547,12 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
 
     private var visible = true
 
+    private fun syncSlices(slot: Int, edges: List<Float>?) {
+        if (sentSlices[slot] == edges) return
+        sentSlices[slot] = edges
+        NativeEngine.setChannelSlices(slot, edges?.toFloatArray())
+    }
+
     private fun syncEngine() {
         val p = project
         NativeEngine.setBpm(p.bpm.toFloat())
@@ -564,6 +574,7 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
             val transpose = (if (canTranspose(c)) c.pitchSemis else 0) + rootShift
             NativeEngine.setChannelSampler(i, c.cutItself, c.trimStart, c.trimEnd, c.envDelay, c.attack, c.hold, c.decay, c.sustain, c.release, c.tension, transpose, c.reverse)
             NativeEngine.setChannelBoost(i, sampleBoostGain(c))
+            syncSlices(i, if (c.isChopped && path != null) c.slices else null)
             syncSynth(i, c)
             if (loadedSamples[i] != path) {
                 val decoded = path?.let { decodeSample(it) }
@@ -581,6 +592,7 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
             NativeEngine.setChannelSampler(slot, false, trimA, trimB, 0f, 0f, 0f, 0f, 1f, 0.005f, 0f, enginePitch, clip.reverse)
             NativeEngine.setChannelBoost(slot, 1f)
             NativeEngine.setChannelClip(slot, true)
+            syncSlices(slot, null)
             sentPatches[slot] = null
             val key = stretchKey(clip)
             if (loadedSamples[slot] != key) {
@@ -822,6 +834,7 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
     fun selectChannel(id: Long) {
         // Switching channels keeps the chords written so far.
         if (chordGen != null && chordGen?.channelId != id) closeChordGen(keep = true)
+        if (chopGen != null && chopGen?.channelId != id) closeChopGen(keep = true, closePanel = false)
         selectedChannelId = id
         pianoSelection = emptySet()
     }
@@ -1428,6 +1441,7 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Opens the Chords panel on the selected channel and writes a first progression. */
     fun openChordGen() {
+        if (chopOpen) closeChopGen(keep = true)
         val channel = selectedChannel ?: return
         val pattern = selectedPattern
         if (chordGen == null) {
@@ -1529,6 +1543,286 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         val sealed = edit.copy(afterNotes = now, afterBars = nowBars)
         pianoUndo[i] = sealed
         chordEdit = sealed
+        pianoRedo.clear()
+    }
+
+    // ---------------------------------------------------------------- sample chop
+
+    /**
+     * The open Chop panel: the chopped channel and pattern it writes into, what was there before
+     * (so Cancel can put it back), and the repeat groups' chops.
+     */
+    data class ChopSession(
+        val channelId: Long,
+        val patternId: Long,
+        val originalNotes: List<Note>,
+        val originalBars: Int,
+        /** The channel as it was, or null when the panel made it (Cancel then removes it). */
+        val originalChannel: Channel?,
+        val previousChannelId: Long,
+        /** Length of the part being chopped, in seconds. */
+        val seconds: Float,
+        val groups: List<com.mobiledaw.model.ChopGroup>,
+        /** The part of the file that's chopped (0..1), e.g. a playlist clip's used part. */
+        val regionStart: Float = 0f,
+        val regionEnd: Float = 1f,
+        /** The sample's loudness in [CHOP_PEAKS] steps, for the waveform the chop lines sit on. */
+        val peaks: List<Float> = emptyList(),
+    )
+
+    /** True while the Chop panel is showing (with or without a sample loaded yet). */
+    var chopOpen by mutableStateOf(false)
+        private set
+
+    var chopGen by mutableStateOf<ChopSession?>(null)
+        private set
+
+    /** Remembered between openings. */
+    var chopSettings by mutableStateOf(com.mobiledaw.model.ChopSettings())
+        private set
+
+    private val chopRandom = kotlin.random.Random(System.nanoTime() xor 0x5eed)
+    private var chopEdit: NoteEdit? = null
+
+    /** The chopped channel the panel works on. */
+    val chopChannel: Channel? get() = chopGen?.let { s -> project.channels.firstOrNull { it.id == s.channelId } }
+
+    /** Number of chops the open sample is cut into. */
+    val chopSlices: Int get() = maxOf(1, (chopChannel?.slices?.size ?: 2) - 1)
+
+    /** Opens the Chop panel. A chopped or sampler channel that's selected is chopped straight away. */
+    fun openChopGen() {
+        if (chordGen != null) closeChordGen(keep = true)
+        chopOpen = true
+        val channel = selectedChannel ?: return
+        if (chopGen == null && channel.instrument == Instrument.SAMPLE && channel.sample != null) startChop(channel, created = false)
+    }
+
+    /** Chops the selected sampler channel (the panel's "Chop this sound"). */
+    fun chopSelectedChannel() {
+        val channel = selectedChannel ?: return
+        if (channel.instrument != Instrument.SAMPLE || channel.sample == null) return
+        if (chopGen != null) closeChopGen(keep = true, closePanel = false)
+        startChop(channel, created = false)
+    }
+
+    /** Loads an audio file into a new chop channel and chops it. */
+    fun loadChopSample(uri: android.net.Uri) {
+        if (rackFull()) return
+        importAudio(listOf(uri)) { imported ->
+            val file = imported.firstOrNull() ?: return@importAudio
+            if (rackFull()) return@importAudio
+            newChopChannel(file.name, file.path)
+        }
+    }
+
+    /**
+     * The playlist's audio clip menu → Chop: the clip's sound (the part the clip uses) goes on a
+     * new chop channel and the Chop panel opens on it in the piano roll.
+     */
+    fun chopAudioClip(id: Long) {
+        val clip = project.audioClips.firstOrNull { it.id == id } ?: return
+        if (rackFull()) return
+        val total = clip.sourceSeconds
+        val a = if (total > 0f) (clip.offset / total).coerceIn(0f, 1f) else 0f
+        val b = if (total > 0f) ((clip.offset + clip.seconds) / total).coerceIn(a, 1f) else 1f
+        if (mode != PlayMode.PATTERN) switchMode(PlayMode.PATTERN)
+        showPianoRoll()
+        newChopChannel(clip.name, clip.path, a, if (b - a < 0.001f) 1f else b)
+    }
+
+    private fun newChopChannel(name: String, path: String, regionStart: Float = 0f, regionEnd: Float = 1f) {
+        if (chordGen != null) closeChordGen(keep = true)
+        if (chopGen != null) closeChopGen(keep = true, closePanel = false)
+        chopOpen = true
+        val previous = selectedChannelId
+        val id = project.nextId()
+        val channel = Channel(id, "Chop " + shortName(name), Instrument.SAMPLE, sample = path, cutItself = true)
+        update { it.copy(channels = it.channels + channel) }
+        selectedChannelId = id
+        announceAdded(channel.name)
+        startChop(channel, created = true, previousChannelId = previous, regionStart = regionStart, regionEnd = regionEnd)
+    }
+
+    private fun startChop(
+        channel: Channel,
+        created: Boolean,
+        previousChannelId: Long = channel.id,
+        regionStart: Float = channel.chopFrom,
+        regionEnd: Float = channel.chopTo,
+    ) {
+        val path = channel.sample ?: return
+        val decoded = decodeSample(path)
+        val total = decoded?.let { it.frames.size / it.sampleRate } ?: 0f
+        val seconds = total * (regionEnd - regionStart)
+        if (seconds <= 0f) {
+            showPianoNotice("Couldn't read that sound")
+            return
+        }
+        val pattern = selectedPattern
+        chopGen = ChopSession(
+            channel.id, pattern.id, pattern.notesFor(channel.id), pattern.bars,
+            originalChannel = if (created) null else channel,
+            previousChannelId = previousChannelId,
+            seconds = seconds,
+            groups = emptyList(),
+            regionStart = regionStart,
+            regionEnd = regionEnd,
+            peaks = decoded?.let { chopPeaks(it.frames, regionStart, regionEnd) }.orEmpty(),
+        )
+        chopEdit = pianoCheckpoint(channel.id, pattern.id)
+        if (mode != PlayMode.PATTERN) switchMode(PlayMode.PATTERN)
+        val bpm = if (channel.chopBpm > 0f) channel.chopBpm else com.mobiledaw.model.ChopGen.guessBpm(seconds, project.bpm)
+        rechop(bpm)
+        generateChops()
+    }
+
+    private fun chopPeaks(frames: FloatArray, regionStart: Float, regionEnd: Float): List<Float> {
+        val n = CHOP_PEAKS
+        val first = (regionStart * frames.size).toInt().coerceIn(0, frames.size)
+        val size = ((regionEnd * frames.size).toInt().coerceIn(first, frames.size)) - first
+        if (size <= 0) return emptyList()
+        val out = FloatArray(n)
+        val per = maxOf(1, size / n)
+        for (b in 0 until n) {
+            val from = first + (b.toLong() * size / n).toInt()
+            val to = minOf(first + size, from + per)
+            var peak = 0f
+            var i = from
+            while (i < to) { val a = kotlin.math.abs(frames[i]); if (a > peak) peak = a; i += 1 }
+            out[b] = peak
+        }
+        val max = out.maxOrNull()?.takeIf { it > 0f } ?: 1f
+        return out.map { it / max }
+    }
+
+    /** Cuts the sample again (new chop size or sample tempo) and keeps the chops in range. */
+    private fun rechop(bpm: Float) {
+        val s = chopGen ?: return
+        val span = s.regionEnd - s.regionStart
+        val edges = com.mobiledaw.model.ChopGen.sliceEdges(s.seconds, bpm, chopSettings.chopTicks)
+            .map { s.regionStart + it * span }
+        updateChannel(s.channelId) {
+            it.copy(slices = edges, chopBpm = bpm, chopFrom = s.regionStart, chopTo = s.regionEnd, trimStart = 0f, trimEnd = 1f)
+        }
+    }
+
+    /** The tempo the sample is cut at; nudging it moves every chop's start. */
+    fun changeChopBpm(bpm: Float) {
+        val s = chopGen ?: return
+        rechop(bpm.coerceIn(com.mobiledaw.model.ChopGen.MIN_BPM.toFloat(), com.mobiledaw.model.ChopGen.MAX_BPM.toFloat()))
+        setChopGroups(com.mobiledaw.model.ChopGen.refit(s.groups, chopSettings, chopSlices))
+    }
+
+    /** Keep = leave the chops in the pattern; otherwise put back what was there. */
+    fun closeChopGen(keep: Boolean, closePanel: Boolean = true) {
+        if (closePanel) chopOpen = false
+        val s = chopGen ?: return
+        chopGen = null
+        val edit = chopEdit
+        chopEdit = null
+        if (!keep) {
+            if (s.originalChannel == null) {
+                update { p ->
+                    p.copy(
+                        channels = p.channels.filter { it.id != s.channelId },
+                        patterns = p.patterns.map { it.copy(notes = it.notes - s.channelId) },
+                    )
+                }
+                selectedChannelId = s.previousChannelId.takeIf { id -> project.channels.any { it.id == id } }
+                    ?: project.channels.firstOrNull()?.id ?: 0L
+            } else {
+                updateChannel(s.channelId) { s.originalChannel }
+                updatePattern(s.patternId) { pat ->
+                    pat.copy(bars = s.originalBars, notes = pat.notes + (s.channelId to s.originalNotes))
+                }
+            }
+        }
+        val i = if (edit == null) -1 else pianoUndo.indexOfLast { it === edit }
+        if (i >= 0 && (!keep || (pianoUndo[i].beforeNotes == pianoUndo[i].afterNotes && pianoUndo[i].beforeBars == pianoUndo[i].afterBars))) {
+            while (pianoUndo.size > i) pianoUndo.removeAt(pianoUndo.lastIndex)
+        }
+    }
+
+    fun generateChops() {
+        val s = chopGen ?: return
+        setChopGroups(com.mobiledaw.model.ChopGen.generate(s.groups, chopSettings, chopSlices, chopRandom))
+    }
+
+    fun rerollChopGroup(index: Int) {
+        val s = chopGen ?: return
+        if (index !in s.groups.indices) return
+        setChopGroups(com.mobiledaw.model.ChopGen.reroll(s.groups, index, chopSettings, chopSlices, chopRandom))
+    }
+
+    fun toggleChopLock(index: Int) {
+        val s = chopGen ?: return
+        setChopGroups(s.groups.mapIndexed { i, g -> if (i == index) g.copy(locked = !g.locked) else g })
+    }
+
+    /** Moves one repeat group up or down an octave (-2..+2). */
+    fun shiftChopOctave(index: Int, delta: Int) {
+        val s = chopGen ?: return
+        setChopGroups(
+            s.groups.mapIndexed { i, g ->
+                if (i == index) g.copy(octave = (g.octave + delta).coerceIn(com.mobiledaw.model.ChopGen.MIN_OCTAVE, com.mobiledaw.model.ChopGen.MAX_OCTAVE)) else g
+            },
+        )
+    }
+
+    /** Plays the pattern from the start of repeat group [index]. */
+    fun playChopGroup(index: Int) {
+        val start = (index * chopSettings.groupBars * TICKS_PER_BAR)
+        seekToTick(start)
+        if (!playing) applyPlaying(true)
+    }
+
+    /** Chop size, length and repeat groups apply at once; the Tidy/Wild slider on the next Generate. */
+    fun changeChopSettings(transform: (com.mobiledaw.model.ChopSettings) -> com.mobiledaw.model.ChopSettings) {
+        val old = chopSettings
+        val new = com.mobiledaw.model.ChopGen.fix(transform(old))
+        chopSettings = new
+        val s = chopGen ?: return
+        if (new.chopTicks != old.chopTicks) {
+            rechop(chopChannel?.chopBpm?.takeIf { it > 0f } ?: project.bpm.toFloat())
+            // New chop size: the old chops mean something else now, so make new ones.
+            setChopGroups(com.mobiledaw.model.ChopGen.generate(s.groups.map { it.copy(locked = false) }, new, chopSlices, chopRandom))
+            return
+        }
+        if (new.patternBars != old.patternBars || new.groupBars != old.groupBars) {
+            val count = com.mobiledaw.model.ChopGen.groupCount(new)
+            when {
+                // Same groups, more or fewer of them: keep the ones there are, add new ones after.
+                new.groupBars == old.groupBars && count > s.groups.size ->
+                    setChopGroups(com.mobiledaw.model.ChopGen.generate(s.groups.map { it.copy(locked = true) }, new, chopSlices, chopRandom)
+                        .mapIndexed { i, g -> s.groups.getOrNull(i) ?: g })
+                new.groupBars == old.groupBars -> setChopGroups(s.groups.take(count))
+                else -> setChopGroups(com.mobiledaw.model.ChopGen.generate(s.groups, new, chopSlices, chopRandom))
+            }
+            return
+        }
+        if (new != old) setChopGroups(s.groups)
+    }
+
+    private fun setChopGroups(groups: List<com.mobiledaw.model.ChopGroup>) {
+        val s = chopGen ?: return
+        chopGen = s.copy(groups = groups)
+        val settings = chopSettings
+        val span = settings.patternBars * TICKS_PER_BAR
+        val chopNotes = com.mobiledaw.model.ChopGen.notes(groups, settings)
+        updatePattern(s.patternId) { pat ->
+            val rest = s.originalNotes.filter { it.start >= span }
+            val bars = maxOf(s.originalBars, settings.patternBars).coerceAtMost(com.mobiledaw.model.MAX_BARS)
+            pat.copy(bars = bars, notes = pat.notes + (s.channelId to (chopNotes + rest)))
+        }
+        val edit = chopEdit ?: return
+        val i = pianoUndo.indexOfLast { it === edit }
+        if (i < 0) { chopEdit = null; return }
+        while (pianoUndo.size > i + 1) pianoUndo.removeAt(pianoUndo.lastIndex)
+        val (now, nowBars) = noteState(edit.patternId, edit.channelId) ?: return
+        val sealed = edit.copy(afterNotes = now, afterBars = nowBars)
+        pianoUndo[i] = sealed
+        chopEdit = sealed
         pianoRedo.clear()
     }
 
@@ -1733,10 +2027,10 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
     private fun NoteEdit.isCurrentBefore() = noteState(patternId, channelId) == (beforeNotes to beforeBars)
 
     val canUndo: Boolean
-        get() = chordGen != null || pianoUndo.lastOrNull()?.isCurrentAfter() == true
+        get() = chordGen != null || chopGen != null || pianoUndo.lastOrNull()?.isCurrentAfter() == true
 
     val canRedo: Boolean
-        get() = chordGen == null && pianoRedo.lastOrNull()?.isCurrentBefore() == true
+        get() = chordGen == null && chopGen == null && pianoRedo.lastOrNull()?.isCurrentBefore() == true
 
     /** Marks the start of a note drag; the first change it makes records one undo step. */
     fun beginNoteGesture() {
@@ -1773,6 +2067,10 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
             closeChordGen(keep = false)
             return
         }
+        if (chopGen != null) {
+            closeChopGen(keep = false, closePanel = false)
+            return
+        }
         val e = pianoUndo.lastOrNull() ?: return
         if (!e.isCurrentAfter()) {
             // Those notes were changed somewhere else since; the old steps no longer apply.
@@ -1787,7 +2085,7 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Puts back the last undone piano-roll edit. */
     fun redoNoteEdit() {
-        if (chordGen != null) return
+        if (chordGen != null || chopGen != null) return
         val e = pianoRedo.lastOrNull() ?: return
         if (!e.isCurrentBefore()) {
             pianoRedo.clear()
@@ -3066,6 +3364,7 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         /** Anything this many dB below full scale draws as silence. */
         const val WAVE_FLOOR_DB = 48f
         private const val MAX_PIANO_UNDO = 100
+        private const val CHOP_PEAKS = 240
         /** "Loop bars" always works in blocks of this many bars. */
         private const val LOOP_BLOCK_BARS = 4
         const val RECORDINGS_DIR = "recordings"

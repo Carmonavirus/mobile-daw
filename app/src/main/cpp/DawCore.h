@@ -21,6 +21,12 @@ constexpr int kTicksPerStep = kTicksPerBeat / 4;  // a 16th note
 constexpr int kMaxChannels = 32;
 constexpr int kVoicesPerChannel = 8;
 constexpr int kScopeSize = 4096;
+// Sample chop: a sliced channel plays slice i on key kSliceRootKey + i, at the sample's own pitch.
+constexpr int kMaxSlices = 128;
+constexpr int kSliceRootKey = 60;
+// A note's pitch can carry a transpose for that note alone (e.g. a chop group an octave up):
+// pitch = key + (semitones + kTuneBias) * 256. Plain pitches (< 256) carry none.
+constexpr int kTuneBias = 64;
 
 struct NoteEvent {
     int channel;
@@ -79,6 +85,10 @@ struct ChannelParams {
     std::atomic<bool> resumeMidway{false};
     // Mixer track (fx::Insert) this channel plays through, or -1 for straight to the master.
     std::atomic<int> insert{-1};
+    // Sample chop: slice edges as 0..1 fractions of the whole sample (sliceCount slices,
+    // sliceCount + 1 edges). 0 slices = a normal sampler channel.
+    std::atomic<int> sliceCount{0};
+    std::array<std::atomic<float>, kMaxSlices + 1> sliceEdges{};
 };
 
 // Per-block snapshot of a sample channel's trim and envelope, in sample frames (times) / 0..1 (level).
@@ -132,6 +142,9 @@ public:
     void setChannelSampler(int index, bool cutItself, float trimStart, float trimEnd, float envDelay, float attack,
                            float hold, float decay, float sustain, float release, float tension, int pitchSemis,
                            bool reverse);
+    // Sample chop: `count` edges (0..1 of the sample, ascending) cut the channel's sample into
+    // count - 1 slices, played from key kSliceRootKey up. Fewer than 2 edges turns slicing off.
+    void setChannelSlices(int index, const float* edges, int count);
     // Sample gain (Boost / Normalize), linear, 0..64. Peaks above ~0.8 are soft clipped when boosted.
     void setChannelBoost(int index, float gain);
     void setMasterVolume(float v) { master_.store(v); }
@@ -220,7 +233,7 @@ private:
     float clickTick();
     void advanceTick(const Sequence* seq);
     // Returns the voice it started, or nullptr (wavetable channels, bad index).
-    Voice* trigger(int channel, int pitch, float velocity, int64_t gateSamples);
+    Voice* trigger(int channel, int pitch, float velocity, int64_t gateSamples, bool preview = false);
     void releaseAll();
     // Fades every voice out over `seconds` (audio thread).
     void silenceAll(float seconds);

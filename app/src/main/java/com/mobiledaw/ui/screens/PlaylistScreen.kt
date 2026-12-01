@@ -1084,6 +1084,8 @@ private fun AudioClipWindow(vm: DawViewModel, id: Long, onDismiss: () -> Unit) {
             Spacer(Modifier.weight(1f))
             TextAction("Delete") { vm.deleteAudioClip(id); onDismiss() }
         }
+        // Chop: open the sample chop tool in the piano roll with this clip's sound loaded.
+        TextAction("Chop this sample", Modifier.fillMaxWidth().padding(top = 8.dp), strong = true) { vm.chopAudioClip(id); onDismiss() }
     }
 }
 

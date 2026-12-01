@@ -55,6 +55,18 @@ JNIEXPORT void JNICALL Java_com_mobiledaw_audio_NativeEngine_setChannelSampler(
                                        sustain, release, tension, pitchSemis, reverse == JNI_TRUE);
 }
 
+JNIEXPORT void JNICALL Java_com_mobiledaw_audio_NativeEngine_setChannelSlices(
+    JNIEnv* env, jobject, jint index, jfloatArray edges) {
+    if (edges == nullptr) {
+        engine()->core().setChannelSlices(index, nullptr, 0);
+        return;
+    }
+    const jsize n = env->GetArrayLength(edges);
+    std::vector<float> e(static_cast<size_t>(n));
+    if (n > 0) env->GetFloatArrayRegion(edges, 0, n, e.data());
+    engine()->core().setChannelSlices(index, e.data(), static_cast<int>(n));
+}
+
 JNIEXPORT void JNICALL Java_com_mobiledaw_audio_NativeEngine_setChannelBoost(JNIEnv*, jobject, jint index, jfloat gain) {
     engine()->core().setChannelBoost(index, gain);
 }
