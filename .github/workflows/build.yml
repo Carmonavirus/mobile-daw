@@ -93,6 +93,9 @@ jobs:
       # The runner image already ships the Android SDK; Gradle installs the NDK it needs.
       - name: Build debug APK
         run: ./gradlew --no-daemon assembleDebug
+      # Plain JVM tests of the app's Kotlin logic (app/src/test).
+      - name: Unit tests
+        run: ./gradlew --no-daemon testDebugUnitTest
       - uses: actions/upload-artifact@v4
         with:
           name: mobile-daw-debug-apk

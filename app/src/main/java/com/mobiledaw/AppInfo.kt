@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.11.4", "2026-12-01T11:40:00Z",
+            listOf(
+                "Fixed: adding a full song (anything longer than about 40 seconds) to the playlist crashed the app, and kept crashing it every time the project opened. Long files now import and show their waveform normally.",
+            ),
+        ),
+        Release(
             "0.11.3", "2026-12-01T11:05:00Z",
             listOf(
                 "Settings: the version at the top now always matches the newest entry in the Version log. The automatic build number is shown separately underneath (e.g. build 270).",
