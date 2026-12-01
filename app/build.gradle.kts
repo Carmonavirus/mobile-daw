@@ -99,6 +99,7 @@ dependencies {
     implementation(libs.androidx.documentfile)
     // Google sign-in for Drive sync (authorization only: drive.file scope).
     implementation(libs.play.services.auth)
+    testImplementation(libs.junit)
 }
 
 // GeneralUser GS, a free General MIDI SoundFont by S. Christian Collins (see THIRD_PARTY_NOTICES.md),

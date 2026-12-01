@@ -1146,23 +1146,7 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
     /** Peak values (0..1) across a sample, for drawing its waveform. */
     fun samplePeaks(path: String, bins: Int): FloatArray {
         val decoded = decodeSample(path) ?: return FloatArray(0)
-        val frames = decoded.frames
-        val right = decoded.right
-        if (frames.isEmpty()) return FloatArray(0)
-        val out = FloatArray(bins)
-        val per = maxOf(1, frames.size / bins)
-        for (b in 0 until bins) {
-            var peak = 0f
-            val from = b * frames.size / bins
-            for (i in from until minOf(frames.size, from + per)) {
-                peak = maxOf(peak, kotlin.math.abs(frames[i]))
-                if (right != null) peak = maxOf(peak, kotlin.math.abs(right[i]))
-            }
-            out[b] = peak
-        }
-        val max = out.maxOrNull()?.takeIf { it > 0f } ?: 1f
-        for (i in out.indices) out[i] /= max
-        return out
+        return com.mobiledaw.model.WavePeaks.of(decoded.frames, decoded.right, bins)
     }
 
     /** The loudest absolute sample value in a sound (0..1+), or 0 if it can't be read. */

@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.11.5", "2026-12-01T11:40:00Z",
+            listOf(
+                "Fixed: adding a full song (anything longer than about 40 seconds) to the playlist crashed the app, and kept crashing it every time the project opened. Long files now import and show their waveform normally.",
+            ),
+        ),
+        Release(
             "0.11.4", "2026-12-01T11:20:00Z",
             listOf(
                 "Chop: each group card now says how many times its chops repeat (Repeats ×2 for a 2-bar group). The numbers on the card are one bar of chops, and every bar of the group plays them again.",
