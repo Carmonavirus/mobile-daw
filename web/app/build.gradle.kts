@@ -48,13 +48,15 @@ kotlin {
     }
 }
 
-// Locally, use the machine's Node and Yarn (the sandbox can't download them); CI downloads its own.
+// Locally, use the machine's Node and Yarn (the sandbox can't download them); CI downloads its own
+// Node. Yarn always comes from PATH (CI installs it with npm): Gradle's Yarn download from GitHub
+// release assets failed with "jwt:expired" whenever the Gradle cache missed (2026-12-01).
 val downloadTools = System.getenv("CI") == "true"
 rootProject.plugins.withType<org.jetbrains.kotlin.gradle.targets.js.nodejs.NodeJsRootPlugin> {
     rootProject.the<org.jetbrains.kotlin.gradle.targets.js.nodejs.NodeJsRootExtension>().download = downloadTools
 }
 rootProject.plugins.withType<org.jetbrains.kotlin.gradle.targets.js.yarn.YarnPlugin> {
-    rootProject.the<org.jetbrains.kotlin.gradle.targets.js.yarn.YarnRootExtension>().download = downloadTools
+    rootProject.the<org.jetbrains.kotlin.gradle.targets.js.yarn.YarnRootExtension>().download = false
 }
 
 // The APK's assets (presets, and the GeneralUser GS SoundFont when present) under assets/, and the

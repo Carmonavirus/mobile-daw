@@ -62,6 +62,9 @@ jobs:
           mkdir -p "$(dirname "$f")"
           curl -sSfL -o "$f" https://raw.githubusercontent.com/mrbumpy409/GeneralUser-GS/684543d5e5efaef08d02be50dcda8d552478fa60/GeneralUser-GS.sf2
           echo "9575028c7a1f589f5770fccc8cff2734566af40cd26ed836944e9a5152688cfe  $f" | sha256sum -c -
+      # Gradle's Kotlin/JS plugin uses this Yarn instead of downloading its own.
+      - name: Install Yarn
+        run: npm install -g yarn@1.22.22
       - name: Build the web app (the APK's own screens)
         run: ./gradlew --no-daemon -p web/app wasmJsBrowserDistribution
       - name: Smoke test in Chromium (starts, plays sound, saves, survives taps, pinch zoom)
