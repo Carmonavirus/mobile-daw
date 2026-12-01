@@ -128,6 +128,21 @@ fun ChopPanel(vm: DawViewModel, modifier: Modifier = Modifier) {
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
 
+            // Hand off to the piano roll, Fruity Slicer / Serato style.
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(DawColors.Chip)
+                    .border(1.dp, DawColors.Line, RoundedCornerShape(50))
+                    .clickable { vm.editChopsInPianoRoll() }
+                    .padding(vertical = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("✎  Edit chops in the piano roll", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = DawColors.Ink)
+            }
+
             // Generate + play.
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 PlayButton(vm.playing, vm::togglePlay, diameter = 40.dp)
@@ -236,7 +251,16 @@ fun ChopPanel(vm: DawViewModel, modifier: Modifier = Modifier) {
                     Segmented(ChopGen.PATTERN_BARS.map { it to "$it bars" }, settings.patternBars, { b -> vm.changeChopSettings { it.copy(patternBars = b) } })
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-                    SettingLabel("Same chops for")
+                    SettingLabel("Each chop plays")
+                    val cells = ChopGen.cellsPerPhrase(settings)
+                    Segmented(
+                        ChopGen.HIT_REPEATS.filter { it <= cells }.map { it to "×$it" },
+                        settings.hitRepeat,
+                        { h -> vm.changeChopSettings { it.copy(hitRepeat = h) } },
+                    )
+                }
+                Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                    SettingLabel("Repeat the bar for")
                     val phraseBars = ChopGen.phraseTicks(settings.chopTicks) / com.mobiledaw.model.TICKS_PER_BAR
                     Segmented(
                         ChopGen.GROUP_BARS.filter { it in phraseBars..settings.patternBars }.map { it to if (it == 1) "1 bar" else "$it bars" },

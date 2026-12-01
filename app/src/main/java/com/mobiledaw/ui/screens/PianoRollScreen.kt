@@ -356,6 +356,21 @@ private fun PianoRollCanvas(vm: DawViewModel, modifier: Modifier) {
                 .fillMaxSize()
                 .pointerHoverIcon(if (hoverOnNote && !mouseDragging) PointerIcon.Hand else PointerIcon.Default)
                 .rightMouseTarget(onPress = ::eraseStart, onDrag = ::eraseTo)
+                // Tap a key name on the left to hear that key (for a chopped sample: that chop).
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        if (down.position.x >= gutter) return@awaitEachGesture
+                        while (true) {
+                            val e = awaitPointerEvent()
+                            val c = e.changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
+                            if ((c.position - down.position).getDistance() > touchSlop) return@awaitEachGesture
+                            if (!c.pressed) break
+                        }
+                        val pitch = pitchAt(down.position.y)
+                        if (pitch in LOWEST_PITCH..HIGHEST_PITCH) vm.preview(channelState.value, pitch)
+                    }
+                }
                 // Mouse wheel / trackpad: scroll; Shift+wheel scrolls sideways; Ctrl+wheel or a
                 // trackpad pinch zooms around the pointer. Also tracks the hover position.
                 .pointerInput(widthPx, heightPx) {

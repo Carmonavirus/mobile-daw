@@ -1668,7 +1668,26 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
             chopGen = chopGen?.copy(selStart = maxOf(0, start), selBars = maxOf(1, bars))
         }
         rechop(bpm)
-        generateChops()
+        // A chopped channel that already has chops in the pattern (maybe edited by hand in the
+        // piano roll) keeps them: the cards show what's there, and nothing is rewritten until
+        // Generate or a setting changes.
+        val existing = pattern.notesFor(channel.id)
+        if (!created && channel.isChopped && existing.isNotEmpty()) {
+            chopGen = chopGen?.copy(groups = com.mobiledaw.model.ChopGen.groupsFrom(existing, chopSettings, chopSlices))
+        } else {
+            generateChops()
+        }
+    }
+
+    /**
+     * "Edit in piano roll": keeps the chops and closes the panel, so the whole piano roll is free
+     * to draw, move and delete chop notes (chop 1 on C4, chop 2 above it, ...).
+     */
+    fun editChopsInPianoRoll() {
+        if (chopGen == null) return
+        closeChopGen(keep = true)
+        showPianoRoll()
+        showPianoNotice("Chop 1 is on C4, chop 2 above it… Tap a key name to hear a chop")
     }
 
     private fun chopPeaks(frames: FloatArray, regionStart: Float, regionEnd: Float): List<Float> {
@@ -1840,6 +1859,11 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
                 new.groupBars == old.groupBars -> setChopGroups(s.groups.take(count))
                 else -> setChopGroups(com.mobiledaw.model.ChopGen.generate(s.groups, new, chopSlices, chopRandom))
             }
+            return
+        }
+        if (new.hitRepeat != old.hitRepeat) {
+            // New repeat count: new chops for the unlocked groups, picked that way.
+            setChopGroups(com.mobiledaw.model.ChopGen.generate(s.groups, new, chopSlices, chopRandom))
             return
         }
         if (new != old) setChopGroups(s.groups)
