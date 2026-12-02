@@ -4,8 +4,10 @@ import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
 import kotlin.random.Random
+import kotlinx.serialization.Serializable
 
-/** Sample chop settings, remembered between openings. */
+/** Sample chop settings, remembered between openings and saved on each chop channel. */
+@Serializable
 data class ChopSettings(
     /** How long each chop is, in ticks (½ beat … 2 bars). */
     val chopTicks: Int = TICKS_PER_BEAT,

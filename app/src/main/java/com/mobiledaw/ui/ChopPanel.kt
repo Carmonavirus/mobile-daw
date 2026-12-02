@@ -50,6 +50,7 @@ import com.mobiledaw.DawViewModel
 import com.mobiledaw.model.ChopGen
 import com.mobiledaw.model.ChopGroup
 import com.mobiledaw.model.Instrument
+import com.mobiledaw.model.isChopped
 import com.mobiledaw.ui.theme.DawColors
 import kotlin.math.roundToInt
 
@@ -272,7 +273,10 @@ fun ChopPanel(vm: DawViewModel, modifier: Modifier = Modifier) {
                     SettingLabel("Sample tempo")
                     val bpm = channel.chopBpm.roundToInt()
                     NumberStepper(bpm, ChopGen.MIN_BPM, ChopGen.MAX_BPM) { n -> vm.changeChopBpm(n.toFloat()) }
-                    Spacer(Modifier.weight(1f))
+                }
+                Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // A second channel from this same sample (this one stays as it is).
+                    DawChip("+ New channel from this sample", selected = false, dotColor = DawColors.Note) { vm.chopToNewChannel() }
                     DawChip("New sample", selected = false, dotColor = null) { picker.launch(CHOP_AUDIO_TYPES) }
                 }
                 Text(
@@ -308,8 +312,16 @@ private fun ChopStart(vm: DawViewModel, onLoad: () -> Unit) {
         ) {
             Text(if (vm.importingAudio) "Loading…" else "Load a sample", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = DawColors.OnNote)
         }
-        if (selected != null) {
+        if (selected != null && !selected.isChopped) {
             DawChip("Chop “${selected.name}”", selected = false, dotColor = DawColors.Note) { vm.chopSelectedChannel() }
+        }
+        // Chop channels already in the project: open one to keep editing it, with its settings.
+        val existing = vm.chopChannels
+        if (existing.isNotEmpty()) {
+            Text("Or keep editing:", fontSize = 11.sp, color = DawColors.Muted)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                existing.forEach { ch -> DawChip(ch.name, selected = false, dotColor = DawColors.Note) { vm.openExistingChop(ch) } }
+            }
         }
         vm.audioImportMessage?.let { Text(it, fontSize = 11.sp, color = DawColors.Muted) }
     }
