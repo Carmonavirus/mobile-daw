@@ -115,6 +115,8 @@ data class Channel(
     /** Sample chop: the part of the sample that's chopped (0..1), e.g. a playlist clip's used part. */
     val chopFrom: Float = 0f,
     val chopTo: Float = 1f,
+    /** Sample chop: the Chop panel's settings for this channel, restored when it's opened again. */
+    val chopSettings: ChopSettings? = null,
 )
 
 /** True for a sampler channel cut into chops. */

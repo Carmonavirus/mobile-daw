@@ -1598,6 +1598,15 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         if (rackFull()) return
         importAudio(listOf(uri)) { imported ->
             val file = imported.firstOrNull() ?: return@importAudio
+            // Loading the same file again makes a copy ("name 2.wav"): find the channel that
+            // already chops a file with the same sound, and drop the copy.
+            val existing = chopChannelFor(file.path) ?: sameSoundChop(file.path)?.also {
+                runCatching { java.io.File(getApplication<Application>().filesDir, file.path).delete() }
+            }
+            if (existing != null) {
+                openExistingChop(existing)
+                return@importAudio
+            }
             if (rackFull()) return@importAudio
             newChopChannel(file.name, file.path)
         }
@@ -1609,6 +1618,13 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun chopAudioClip(id: Long) {
         val clip = project.audioClips.firstOrNull { it.id == id } ?: return
+        // This sound is already chopped on a channel: go back to that one, with its settings.
+        chopChannelFor(clip.path)?.let { existing ->
+            if (mode != PlayMode.PATTERN) switchMode(PlayMode.PATTERN)
+            showPianoRoll()
+            openExistingChop(existing)
+            return
+        }
         if (rackFull()) return
         val total = clip.sourceSeconds
         val a = if (total > 0f) (clip.offset / total).coerceIn(0f, 1f) else 0f
@@ -1616,6 +1632,56 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         if (mode != PlayMode.PATTERN) switchMode(PlayMode.PATTERN)
         showPianoRoll()
         newChopChannel(clip.name, clip.path, a, if (b - a < 0.001f) 1f else b)
+    }
+
+    /** The newest channel already chopping the sound at [path], if any. */
+    private fun chopChannelFor(path: String): Channel? = project.channels.lastOrNull { it.isChopped && it.sample == path }
+
+    /** A chop channel whose sample file holds exactly the same bytes as [path]. */
+    private fun sameSoundChop(path: String): Channel? = runCatching {
+        val dir = getApplication<Application>().filesDir
+        val fresh = java.io.File(dir, path)
+        val size = fresh.length()
+        if (size <= 0L) return@runCatching null
+        val bytes by lazy { fresh.readBytes() }
+        project.channels.lastOrNull { ch ->
+            val other = ch.sample?.takeIf { ch.isChopped && it != path }?.let { java.io.File(dir, it) }
+            other != null && other.exists() && other.length() == size && other.readBytes().contentEquals(bytes)
+        }
+    }.getOrNull()
+
+    /** All chop channels, for the panel's "Open" list. */
+    val chopChannels: List<Channel> get() = project.channels.filter { it.isChopped }
+
+    /** Opens the Chop panel on an existing chop channel, with its saved settings and notes. */
+    fun openExistingChop(channel: Channel) {
+        if (chordGen != null) closeChordGen(keep = true)
+        if (chopGen != null) closeChopGen(keep = true, closePanel = false)
+        chopOpen = true
+        selectedChannelId = channel.id
+        pianoSelection = emptySet()
+        startChop(channel, created = false)
+    }
+
+    /**
+     * "New channel": a second chop channel on the same sound, starting from the same cut and
+     * settings, so the first one stays as it is.
+     */
+    fun chopToNewChannel() {
+        val s = chopGen ?: return
+        val ch = chopChannel ?: return
+        val path = ch.sample ?: return
+        if (rackFull()) return
+        closeChopGen(keep = true, closePanel = false)
+        chopOpen = true
+        val same = project.channels.count { it.isChopped && it.sample == path }
+        val base = ch.name.replace(Regex(" \\d+$"), "")
+        val id = project.nextId()
+        val channel = ch.copy(id = id, name = "$base ${same + 1}", chopSettings = chopSettings, effects = emptyList())
+        update { it.copy(channels = it.channels + channel) }
+        selectedChannelId = id
+        announceAdded(channel.name)
+        startChop(channel, created = true, previousChannelId = s.channelId)
     }
 
     private fun newChopChannel(name: String, path: String, regionStart: Float = 0f, regionEnd: Float = 1f) {
@@ -1639,6 +1705,8 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         regionEnd: Float = 1f,
     ) {
         val path = channel.sample ?: return
+        // A chop channel remembers its own settings.
+        channel.chopSettings?.let { chopSettings = com.mobiledaw.model.ChopGen.fix(it) }
         val decoded = decodeSample(path)
         val total = decoded?.let { it.frames.size / it.sampleRate } ?: 0f
         val seconds = total * (regionEnd - regionStart)
@@ -1875,10 +1943,17 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         val settings = chopSettings
         val span = settings.patternBars * TICKS_PER_BAR
         val chopNotes = com.mobiledaw.model.ChopGen.notes(groups, settings)
-        updatePattern(s.patternId) { pat ->
-            val rest = s.originalNotes.filter { it.start >= span }
-            val bars = maxOf(s.originalBars, settings.patternBars).coerceAtMost(com.mobiledaw.model.MAX_BARS)
-            pat.copy(bars = bars, notes = pat.notes + (s.channelId to (chopNotes + rest)))
+        update { p ->
+            p.copy(
+                // The channel keeps the settings, so reopening Chop on it picks up where you left off.
+                channels = p.channels.map { if (it.id == s.channelId && it.chopSettings != settings) it.copy(chopSettings = settings) else it },
+                patterns = p.patterns.map { pat ->
+                    if (pat.id != s.patternId) return@map pat
+                    val rest = s.originalNotes.filter { it.start >= span }
+                    val bars = maxOf(s.originalBars, settings.patternBars).coerceAtMost(com.mobiledaw.model.MAX_BARS)
+                    pat.copy(bars = bars, notes = pat.notes + (s.channelId to (chopNotes + rest)))
+                },
+            )
         }
         val edit = chopEdit ?: return
         val i = pianoUndo.indexOfLast { it === edit }

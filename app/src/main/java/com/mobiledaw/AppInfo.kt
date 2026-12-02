@@ -26,6 +26,13 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.11.8", "2026-12-02T09:00:00Z",
+            listOf(
+                "Chop: a sample you've already chopped opens its existing chop channel again (from Load a sample, the playlist's Chop this sample, or the Chop button on that channel), with the settings and selection you used last time, instead of making a new channel each time.",
+                "Chop: + New channel from this sample makes a second chop channel from the same sample when you do want one; the first stays as it is. The Chop panel also lists your chop channels so you can jump back into one.",
+            ),
+        ),
+        Release(
             "0.11.7", "2026-12-01T13:40:00Z",
             listOf(
                 "Chop: new Each chop plays ×1 / ×2 / ×4 / ×8. With ×2 every picked chop plays twice in a row (37 37, 34 34, 33 33…), with ×4 four times. Generate follows it.",
