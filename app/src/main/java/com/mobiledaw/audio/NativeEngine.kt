@@ -10,8 +10,13 @@ object NativeEngine {
         System.loadLibrary("mobiledaw")
     }
 
+    /** Opens the output stream, or repairs one that was disconnected. False when no output would open. */
     external fun start(): Boolean
     external fun stop()
+    /** Replaces the stream with a fresh one in the safest mode, for when its callbacks have stalled. */
+    external fun restart(): Boolean
+    /** Frames the audio output has pulled so far; stops growing if the stream goes dead. -1 = unknown. */
+    external fun renderedFrames(): Long
     external fun setPlaying(playing: Boolean)
 
     /** Stop all sound: stops playback and silences every voice, synth tail and audio clip at once. */

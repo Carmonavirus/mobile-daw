@@ -26,6 +26,13 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.11.10", "2026-12-06T01:30:00Z",
+            listOf(
+                "Fixed Play sometimes doing nothing after opening the app (no sound, playhead not moving). The app now repairs the sound output when Play is pressed, retries when Bluetooth or headphones connect, and reopens it if it stops responding.",
+                "If the sound still can't start, a message says so (close other music apps or check Settings → Audio devices) instead of failing silently.",
+            ),
+        ),
+        Release(
             "0.11.9", "2026-12-06T01:00:00Z",
             listOf(
                 "Playlist Cut tool: hold your finger on a clip and a line shows where the cut will land. Slide to move it (it follows the snap grid); the clip is cut when you lift your finger. Slide off the clip or add a second finger to cancel.",
