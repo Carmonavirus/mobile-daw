@@ -13,8 +13,19 @@ namespace daw {
 
 class AudioEngine : public oboe::AudioStreamDataCallback, public oboe::AudioStreamErrorCallback {
 public:
+    /**
+     * Makes sure the output stream is open and running: opens it, or replaces one that was
+     * disconnected or stopped behind our back. Cheap when it is already running.
+     */
     bool start();
     void stop();
+    /**
+     * Throws the stream away and opens a fresh one in the safest mode (shared, no MMAP). Used when
+     * the stream claims to run but no audio callbacks arrive, which some phones do after a route change.
+     */
+    bool restart();
+    /** Frames the stream has asked for so far; stops growing when the audio callbacks stop. */
+    int64_t renderedFrames() const { return renderedFrames_.load(); }
     Core& core() { return core_; }
 
     /**
@@ -46,11 +57,16 @@ public:
 
 private:
     bool openStream();
-    bool openStreamOn(int deviceId);
+    bool openStreamOn(int deviceId, oboe::SharingMode sharing, oboe::PerformanceMode performance);
+    void closeStream();
+    bool streamRunning() const;
 
     Core core_;
     std::mutex lock_;
     int preferredDevice_ = 0;  // guarded by lock_
+    bool wanted_ = false;      // guarded by lock_: true between start() and stop()
+    bool safeMode_ = false;    // guarded by lock_: skip exclusive/MMAP after a stuck stream
+    std::atomic<int64_t> renderedFrames_{0};
     std::atomic<bool> offline_{false};
     std::atomic<bool> inCallback_{false};
     std::shared_ptr<oboe::AudioStream> stream_;

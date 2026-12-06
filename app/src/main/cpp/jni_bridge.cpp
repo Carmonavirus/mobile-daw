@@ -28,6 +28,14 @@ JNIEXPORT jboolean JNICALL Java_com_mobiledaw_audio_NativeEngine_start(JNIEnv*, 
     return engine()->start() ? JNI_TRUE : JNI_FALSE;
 }
 
+JNIEXPORT jboolean JNICALL Java_com_mobiledaw_audio_NativeEngine_restart(JNIEnv*, jobject) {
+    return engine()->restart() ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jlong JNICALL Java_com_mobiledaw_audio_NativeEngine_renderedFrames(JNIEnv*, jobject) {
+    return static_cast<jlong>(engine()->renderedFrames());
+}
+
 JNIEXPORT void JNICALL Java_com_mobiledaw_audio_NativeEngine_stop(JNIEnv*, jobject) {
     engine()->stop();
 }
