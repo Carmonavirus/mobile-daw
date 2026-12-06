@@ -120,6 +120,11 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var importMessage by mutableStateOf<String?>(null)
 
+    /** Every playlist edit (clips, audio clips, rows) is one step; see [com.mobiledaw.model.PlaylistHistory]. */
+    private val playlistHistory = com.mobiledaw.model.PlaylistHistory()
+    private var playlistHistoryVersion by mutableIntStateOf(0)
+    private var restoringPlaylist = false
+
     var project by mutableStateOf(loadInitial())
         private set
     var tab by mutableStateOf(Tab.RACK)
@@ -630,7 +635,12 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun update(transform: (Project) -> Project) {
         undoSnapshot = null
-        project = transform(project)
+        val old = project
+        project = transform(old)
+        if (!restoringPlaylist) {
+            playlistHistory.record(old, project, System.nanoTime())
+            playlistHistoryVersion = playlistHistory.version
+        }
         syncEngine()
         scheduleSave()
     }
@@ -2376,6 +2386,8 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun clearPianoHistory() {
+        playlistHistory.clear()
+        playlistHistoryVersion = playlistHistory.version
         pianoUndo.clear()
         pianoRedo.clear()
         chordEdit = null
@@ -2393,6 +2405,39 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         update { p -> p.copy(audioClips = p.audioClips.filter { it.id != id }) }
         undoSnapshot = before
         undoLabel = "Deleted audio clip"
+    }
+
+    // ---------------------------------------------------------------- playlist undo / redo
+
+    val canUndoPlaylist: Boolean
+        get() {
+            playlistHistoryVersion
+            return playlistHistory.canUndo(project)
+        }
+
+    val canRedoPlaylist: Boolean
+        get() {
+            playlistHistoryVersion
+            return playlistHistory.canRedo(project)
+        }
+
+    /** Undoes the last playlist edit (place, move, resize, cut, mute, delete, rows, clip settings...). */
+    fun undoPlaylistEdit() = restorePlaylist(playlistHistory.undo(project))
+
+    /** Puts back the last undone playlist edit. */
+    fun redoPlaylistEdit() = restorePlaylist(playlistHistory.redo(project))
+
+    private fun restorePlaylist(p: Project?) {
+        playlistHistoryVersion = playlistHistory.version
+        if (p == null) return
+        restoringPlaylist = true
+        try {
+            update { p }
+        } finally {
+            restoringPlaylist = false
+        }
+        if (p.pattern(selectedPatternId) == null) p.patterns.firstOrNull()?.let { selectedPatternId = it.id }
+        if (p.channels.none { it.id == selectedChannelId }) selectedChannelId = p.channels.firstOrNull()?.id ?: 0L
     }
 
     // ---------------------------------------------------------------- playlist editing

@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.0", "2026-12-06T01:10:00Z",
+            listOf(
+                "Playlist: an Undo button right of Play, like the piano roll's. Tap it to undo the last playlist edit (placing, moving, resizing, cutting, muting or deleting clips, clip settings like volume and pitch, Copy/Clone/Split, adding or removing rows). Hold it to redo. On a computer, Ctrl+Z / Ctrl+Y work on the playlist too.",
+            ),
+        ),
+        Release(
             "0.11.9", "2026-12-06T01:00:00Z",
             listOf(
                 "Playlist Cut tool: hold your finger on a clip and a line shows where the cut will land. Slide to move it (it follows the snap grid); the clip is cut when you lift your finger. Slide off the clip or add a second finger to cancel.",
