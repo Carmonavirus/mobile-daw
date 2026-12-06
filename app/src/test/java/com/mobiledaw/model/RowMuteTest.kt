@@ -53,4 +53,15 @@ class RowMuteTest {
         val old = json.encodeToString(Project.serializer(), base).replace(",\"mutedRows\":[]", "")
         assertEquals(emptyList<Int>(), json.decodeFromString(Project.serializer(), old).mutedRows)
     }
+
+    @Test
+    fun songEndsAtTheLastClipThatIsHeard() {
+        // Pattern clips end after bars 1 and 2; the 2 s audio clip (row 3) ends inside bar 2 at 140 BPM.
+        val long = base.copy(clips = base.clips + Clip(3, 9, 1L))
+        assertEquals(10 * TICKS_PER_BAR, SequenceCompiler.song(long).loopTicks)
+        // Muting the row with the late clip ends the song after bar 2 instead.
+        assertEquals(2 * TICKS_PER_BAR, SequenceCompiler.song(long.copy(mutedRows = listOf(3))).loopTicks)
+        // The playlist still shows every clip.
+        assertEquals(10, long.copy(mutedRows = listOf(3)).songBars)
+    }
 }

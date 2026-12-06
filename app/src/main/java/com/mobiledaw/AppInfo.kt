@@ -26,9 +26,15 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
-            "0.12.6", "2026-12-06T13:30:00Z",
+            "0.12.7", "2026-12-06T13:30:00Z",
             listOf(
                 "Mixer: every strip shows its name again (Kick, Snare, 808...). On narrow strips, like the Channels grid on a tablet or PC and on phones, the name now sits on the left of the level meter, so you can see which channels are playing without opening them. Tap the name to open or fold the strip, as before.",
+            ),
+        ),
+        Release(
+            "0.12.6", "2026-12-06T13:20:00Z",
+            listOf(
+                "Song mode now ends at the last clip you can hear. Clips on muted rows (or muted clips) after that point no longer make the song keep playing silence, and exports stop there too. The playlist still shows them.",
             ),
         ),
         Release(
