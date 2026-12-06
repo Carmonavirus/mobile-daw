@@ -245,7 +245,15 @@ data class Project(
     val masterEffects: List<Effect> = emptyList(),
     /** Rows on the playlist. More can be added; there are always enough to show every clip. */
     val playlistRows: Int = DEFAULT_PLAYLIST_ROWS,
+    /** Playlist rows (0-based) that are muted: nothing on them plays or exports. Kept sorted. */
+    val mutedRows: List<Int> = emptyList(),
 ) {
+    fun rowMuted(lane: Int): Boolean = lane in mutedRows
+
+    /** True when a clip is silent: muted itself, or its whole row is muted. */
+    fun silent(clip: Clip): Boolean = clip.muted || clip.lane in mutedRows
+    fun silent(clip: AudioClip): Boolean = clip.muted || clip.lane in mutedRows
+
     /** Rows the playlist shows: [playlistRows], or more if a clip sits lower down. */
     val rowCount: Int get() = maxOf(
         1,

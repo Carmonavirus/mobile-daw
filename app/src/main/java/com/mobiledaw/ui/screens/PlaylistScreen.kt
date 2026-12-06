@@ -4,6 +4,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -389,6 +390,8 @@ fun PlaylistScreen(vm: DawViewModel) {
                 for (lane in 0 until rows) {
                     LaneNumber(
                         lane,
+                        muted = vm.project.rowMuted(lane),
+                        onToggleMute = { vm.togglePlaylistRowMute(lane) },
                         canDelete = rows > 1,
                         canAdd = rows < MAX_PLAYLIST_ROWS,
                         onAddAudio = { pickLane = lane; pickAudio.launch(AUDIO_TYPES) },
@@ -647,8 +650,9 @@ fun PlaylistScreen(vm: DawViewModel) {
                     val cellGap = if (barW < 24.dp) gap / 2f else gap
                     for (lane in 0 until rows) {
                         for (bar in 0 until bars) {
+                            val cell = if (bar % 8 < 4) DawColors.Card else DawColors.Chip.copy(alpha = 0.6f)
                             drawRoundRect(
-                                if (bar % 8 < 4) DawColors.Card else DawColors.Chip.copy(alpha = 0.6f),
+                                if (p.rowMuted(lane)) cell.copy(alpha = cell.alpha * 0.45f) else cell,
                                 Offset(bar * bw + cellGap, header + lane * lh + gap),
                                 Size(bw - cellGap * 2, lh - gap * 2),
                                 CornerRadius(minOf(8.dp.toPx(), bw / 4f)),
@@ -693,7 +697,8 @@ fun PlaylistScreen(vm: DawViewModel) {
                         if (index < 0 || clip.lane >= rows) return@forEachIndexed
                         val pattern = p.patterns[index]
                         val base = DawColors.PatternColors[index % DawColors.PatternColors.size]
-                        val color = if (clip.muted) base.copy(alpha = 0.3f) else base
+                        val silent = p.silent(clip)
+                        val color = if (silent) base.copy(alpha = 0.3f) else base
                         val (x, right) = g.edges(clip.startTick, p.clipLength(clip))
                         val y = g.top(clip.lane)
                         val w = right - x
@@ -704,7 +709,7 @@ fun PlaylistScreen(vm: DawViewModel) {
                             drawRoundRect(DawColors.Ink.copy(alpha = 0.35f), Offset(x, y), Size(w, lh - gap * 2), CornerRadius(10.dp.toPx()), style = Stroke(1.5.dp.toPx()))
                         }
                         val textColor = when {
-                            clip.muted -> DawColors.Muted
+                            silent -> DawColors.Muted
                             color.luminance() > 0.5f -> Color(0xFF1D1D1F)
                             else -> Color.White
                         }
@@ -722,7 +727,7 @@ fun PlaylistScreen(vm: DawViewModel) {
                                 pv, g, clipX = g.x(clip.startTick), from = clip.trim, to = clip.trim + p.clipLength(clip),
                                 left = x + 3.dp.toPx(), right = right - 3.dp.toPx(),
                                 top = y + 4.dp.toPx() + label.size.height + 2.dp.toPx(), bottom = y + lh - gap * 2 - 4.dp.toPx(),
-                                color = textColor.copy(alpha = if (clip.muted) 0.5f else 0.85f),
+                                color = textColor.copy(alpha = if (silent) 0.5f else 0.85f),
                             )
                         }
                         handles += Offset(x, g.bottom(clip.lane)) to base
@@ -739,7 +744,7 @@ fun PlaylistScreen(vm: DawViewModel) {
                         val y = g.top(clip.lane)
                         val w = right - x
                         val h = lh - gap * 2
-                        val fade = if (clip.muted) 0.35f else 1f
+                        val fade = if (p.silent(clip)) 0.35f else 1f
                         drawRoundRect(DawColors.AccentSoft.copy(alpha = DawColors.AccentSoft.alpha * fade), Offset(x, y), Size(w, h), corner)
                         if (draggedAudio?.id == original.id) {
                             drawRoundRect(DawColors.Ink, Offset(x, y), Size(w, h), corner, style = Stroke(1.5.dp.toPx()))
@@ -765,7 +770,7 @@ fun PlaylistScreen(vm: DawViewModel) {
                         }
                         val label = measurer.measure(
                             if (tags.isEmpty()) clip.name else clip.name + " · " + tags.joinToString(" "),
-                            TextStyle(fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = if (clip.muted) DawColors.Muted else DawColors.Ink),
+                            TextStyle(fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = if (p.silent(clip)) DawColors.Muted else DawColors.Ink),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             constraints = androidx.compose.ui.unit.Constraints(maxWidth = (w - 12.dp.toPx()).toInt().coerceAtLeast(1)),
@@ -1232,10 +1237,15 @@ private val RecordRed = Color(0xFFE5484D)
 /** File types the "Add audio file" picker offers (Android decodes WAV, MP3, OGG, FLAC, M4A/AAC...). */
 private val AUDIO_TYPES = arrayOf("audio/*", "application/ogg")
 
-/** A playlist row number. Tapping it opens a small menu: add an audio file, insert or delete a row. */
+/**
+ * A playlist row number with its mute light underneath (lit = the row plays, dark = muted).
+ * Tapping the number opens a small menu: add an audio file, mute, insert or delete a row.
+ */
 @Composable
 private fun LaneNumber(
     lane: Int,
+    muted: Boolean,
+    onToggleMute: () -> Unit,
     canDelete: Boolean,
     canAdd: Boolean,
     onAddAudio: () -> Unit,
@@ -1244,40 +1254,76 @@ private fun LaneNumber(
     onDeleteRow: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
-    Box(
+    Column(
         Modifier
             .height(LANE_H)
             .fillMaxWidth()
-            .padding(vertical = 2.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .clickable { menu = true },
-        contentAlignment = Alignment.Center,
+            .padding(vertical = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("${lane + 1}", fontSize = 12.sp, color = DawColors.Muted, maxLines = 1, overflow = TextOverflow.Clip)
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            DropdownMenuItem(
-                text = { Text("Add audio file to row ${lane + 1}") },
-                onClick = { menu = false; onAddAudio() },
+        Box(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .clickable { menu = true },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                "${lane + 1}",
+                fontSize = 12.sp,
+                color = if (muted) DawColors.Muted.copy(alpha = 0.5f) else DawColors.Muted,
+                maxLines = 1,
+                overflow = TextOverflow.Clip,
             )
-            DropdownMenuItem(
-                text = { Text("Add audio from a link (Instagram reel)") },
-                onClick = { menu = false; onAddLink() },
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(
+                    text = { Text(if (muted) "Unmute row ${lane + 1}" else "Mute row ${lane + 1}") },
+                    onClick = { menu = false; onToggleMute() },
+                )
+                DropdownMenuItem(
+                    text = { Text("Add audio file to row ${lane + 1}") },
+                    onClick = { menu = false; onAddAudio() },
+                )
+                DropdownMenuItem(
+                    text = { Text("Add audio from a link (Instagram reel)") },
+                    onClick = { menu = false; onAddLink() },
+                )
+                if (canAdd) {
+                    DropdownMenuItem(
+                        text = { Text("Insert empty row above") },
+                        onClick = { menu = false; onInsertRow() },
+                    )
+                }
+                if (canDelete) {
+                    DropdownMenuItem(
+                        text = { Text("Delete row ${lane + 1}", color = DawColors.Mute) },
+                        onClick = { menu = false; onDeleteRow() },
+                    )
+                }
+            }
+        }
+        // Mute light: a generous tap area around a small round light.
+        Box(
+            Modifier
+                .size(width = GUTTER_W, height = 20.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(onClickLabel = if (muted) "Unmute row ${lane + 1}" else "Mute row ${lane + 1}", onClick = onToggleMute),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                Modifier
+                    .size(12.dp)
+                    .clip(CircleShape)
+                    .background(if (muted) DawColors.Chip else RowOnGreen)
+                    .border(1.dp, if (muted) DawColors.Muted.copy(alpha = 0.6f) else RowOnGreen, CircleShape),
             )
-            if (canAdd) {
-                DropdownMenuItem(
-                    text = { Text("Insert empty row above") },
-                    onClick = { menu = false; onInsertRow() },
-                )
-            }
-            if (canDelete) {
-                DropdownMenuItem(
-                    text = { Text("Delete row ${lane + 1}", color = DawColors.Mute) },
-                    onClick = { menu = false; onDeleteRow() },
-                )
-            }
         }
     }
 }
+
+/** Colour of a playlist row's mute light while the row plays. */
+private val RowOnGreen = Color(0xFF3DBE6A)
 
 /** "+" under the row numbers: adds a row at the bottom of the playlist. */
 @Composable

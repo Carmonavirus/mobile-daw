@@ -17,7 +17,7 @@ object SequenceCompiler {
     fun song(project: Project): Compiled {
         val out = ArrayList<Int>()
         for (clip in project.clips) {
-            if (clip.muted) continue
+            if (project.silent(clip)) continue
             val pattern = project.pattern(clip.patternId) ?: continue
             // Only the part of the pattern the clip shows plays: notes from `trim` to `trim + length`,
             // shifted so `trim` lands on the clip's start and cut off at the clip's end.
@@ -32,7 +32,7 @@ object SequenceCompiler {
         }
         // Audio clips play on hidden engine slots after the channels (see DawViewModel.syncEngine).
         audioSlots(project).forEach { (slot, clip) ->
-            if (clip.muted) return@forEach
+            if (project.silent(clip)) return@forEach
             out += slot
             out += clip.startTick
             out += clip.lengthTicks(project.bpm)
