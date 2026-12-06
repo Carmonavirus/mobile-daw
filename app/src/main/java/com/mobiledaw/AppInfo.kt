@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.8", "2026-12-06T13:50:00Z",
+            listOf(
+                "Mixer: every strip shows its name again (Kick, Snare, 808...). On narrow strips, like the Channels grid on a tablet or PC and on phones, the name now sits on the left of the level meter, so you can see which channels are playing without opening them. Tap the name to open or fold the strip, as before.",
+            ),
+        ),
+        Release(
             "0.12.7", "2026-12-06T13:45:00Z",
             listOf(
                 "New Reverb plugin, built like a studio reverb: Pre-delay, Size, Decay (0.2 to 20 s, a real RT60), Diffusion, Damping (highs fade faster), Bass decay (lows ring longer or shorter), Early reflections, Movement (stops metallic ringing), Low cut and High cut on the reverb only, Width up to 150% and Mix. Presets: Room, Vocal plate, Hall, Drum room, Big ambient, Mix glue.",
