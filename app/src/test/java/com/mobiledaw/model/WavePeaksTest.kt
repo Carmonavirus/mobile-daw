@@ -42,4 +42,24 @@ class WavePeaksTest {
         assertEquals(4, peaks.size)
         assertEquals(1f, peaks.max(), 0f)
     }
+
+    /**
+     * marc's FL Studio stems: a 3 minute stem with a hit at bar 33 (140 BPM) used to be drawn from
+     * the start of its 0.15 s slice, about a third of a beat early. Now the slice holding the hit
+     * starts at most 5 ms before it.
+     */
+    @Test
+    fun hitInLongStemIsDrawnOnItsBeat() {
+        val rate = 44_100
+        val frames = 180 * rate
+        val left = FloatArray(frames)
+        val hitSeconds = 32 * 4 * 60.0 / 140.0  // bar 33 at 140 BPM
+        val hit = (hitSeconds * rate).toInt()
+        for (i in hit until hit + 2000) left[i] = 0.9f
+        val bins = WavePeaks.binsFor(frames, rate.toFloat())
+        val peaks = WavePeaks.of(left, null, bins)
+        val first = peaks.indexOfFirst { it > 0.5f }
+        val drawnSeconds = first.toDouble() / bins * frames / rate
+        assertTrue("drawn at $drawnSeconds, plays at $hitSeconds", hitSeconds - drawnSeconds in 0.0..0.0051)
+    }
 }
