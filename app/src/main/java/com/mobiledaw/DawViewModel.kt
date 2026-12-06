@@ -2482,6 +2482,27 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         update { p -> p.copy(audioClips = p.audioClips.map { if (it.id == id) transform(it) else it }) }
     }
 
+    /**
+     * Where the Cut tool would split the clip under [tick] on [lane], or null when nothing would be cut.
+     * Matches [cutAt]: the snapped tick when it lands inside the clip, else the exact tick.
+     */
+    fun cutPreviewTick(lane: Int, tick: Int): Int? {
+        val p = project
+        val at = snapTick(tick)
+        val audio = audioClipAt(lane, tick)
+        if (audio != null) {
+            val split = com.mobiledaw.model.ClipEdit.split(audio, at, p.bpm, p.nextId())
+                ?: com.mobiledaw.model.ClipEdit.split(audio, tick, p.bpm, p.nextId())
+            return split?.second?.startTick
+        }
+        val index = patternClipAt(lane, tick)
+        if (index < 0) return null
+        val clip = p.clips[index]
+        val split = com.mobiledaw.model.ClipEdit.split(p, clip, at)
+            ?: com.mobiledaw.model.ClipEdit.split(p, clip, tick)
+        return split?.second?.startTick
+    }
+
     /** Cut tool: splits the clip under [tick] (snapped) in two. Returns false when nothing was cut. */
     fun cutAt(lane: Int, tick: Int): Boolean {
         val p = project
