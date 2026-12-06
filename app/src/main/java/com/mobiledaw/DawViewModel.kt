@@ -786,6 +786,25 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setBpm(bpm: Int) = update { it.copy(bpm = bpm.coerceIn(40, 240)) }
 
+    private val tapTempo = com.mobiledaw.model.TapTempo()
+
+    /** Taps in the current tap-tempo run, for the Tap button's hint (0 = not tapping). */
+    var tapCount by mutableIntStateOf(0)
+        private set
+
+    /** One tap of the tempo: from the second tap on, the project's BPM follows the tapping. */
+    fun tapTempo(): Int? {
+        val bpm = tapTempo.tap(System.nanoTime() / 1_000_000)
+        tapCount = tapTempo.taps
+        if (bpm != null && bpm != project.bpm) setBpm(bpm)
+        return bpm
+    }
+
+    fun resetTapTempo() {
+        tapTempo.reset()
+        tapCount = 0
+    }
+
     fun setKey(key: Int, minor: Boolean) = update { it.copy(key = key, minor = minor) }
 
     fun setMasterVolume(v: Float) = update { it.copy(masterVolume = v) }

@@ -77,6 +77,7 @@ fun DawApp(vm: DawViewModel) {
     val landscape = isLandscapeWindow()
     SideEffect {
         vm.wideLayout = wide
+        Desktop.tempoOpen = showTempo
         Desktop.dialogOpen = showProjects || showTempo || vm.settingsOpen || vm.exportOpen ||
             vm.synthEditorChannelId != null || vm.openEffect != null
     }

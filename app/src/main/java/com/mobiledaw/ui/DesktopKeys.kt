@@ -26,6 +26,8 @@ object Desktop {
     var projectsRequested by mutableStateOf(false)
     /** A dialog of the main screen (projects, tempo) is open: its own keys win. */
     var dialogOpen by mutableStateOf(false)
+    /** The Tempo & key dialog is open (T still taps the tempo there). */
+    var tempoOpen by mutableStateOf(false)
     var typing by mutableStateOf(TypingKeys.OFF)
     /** Octave of the Z key row (Q row is one higher). C4 = 60. */
     var typingBase by mutableIntStateOf(60)
@@ -62,6 +64,11 @@ object Desktop {
             vm.synthEditorChannelId == null
         ) {
             if (!repeat) vm.togglePlay()
+            return true
+        }
+        // T taps the tempo, in the Tempo & key dialog too (typing keyboard on: T plays a note instead).
+        if (code == "KeyT" && !ctrl && !alt && !shift && typing == TypingKeys.OFF && (!covered || tempoOpen && onlyTempoOpen(vm))) {
+            if (!repeat) tapTempo(vm)
             return true
         }
         if (covered) return false
@@ -145,6 +152,14 @@ object Desktop {
             }
         }
         return false
+    }
+
+    private fun onlyTempoOpen(vm: DawViewModel) =
+        !vm.settingsOpen && !vm.exportOpen && vm.synthEditorChannelId == null && vm.openEffect == null
+
+    private fun tapTempo(vm: DawViewModel) {
+        val bpm = vm.tapTempo()
+        if (!tempoOpen) vm.desktopNotice(if (bpm == null) "Tap tempo: keep pressing T on the beat" else "Tap tempo: $bpm BPM")
     }
 
     private fun switchTo(vm: DawViewModel, tab: Tab) {
