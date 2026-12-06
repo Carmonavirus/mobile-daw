@@ -1166,7 +1166,7 @@ private fun AudioClipWindow(vm: DawViewModel, id: Long, onDismiss: () -> Unit) {
 
 /**
  * Tap on a pattern clip: mute it, open its pattern, copy it (same pattern), clone it (its own
- * pattern), split it by channel, or delete it.
+ * pattern), split it by channel, render it as an audio clip, or delete it.
  */
 @Composable
 private fun PatternClipWindow(vm: DawViewModel, index: Int, onDismiss: () -> Unit) {
@@ -1213,6 +1213,17 @@ private fun PatternClipWindow(vm: DawViewModel, index: Int, onDismiss: () -> Uni
             TextAction("Clone") { vm.makeClipUnique(index); onDismiss() }
             if (vm.channelsIn(pattern).size > 1) {
                 TextAction("Split by channel") { vm.splitClipByChannel(index); onDismiss() }
+            }
+        }
+        // Render: this clip becomes an audio clip of how it sounds (effects included), in its place.
+        TextAction(
+            if (vm.clipRendering) "Rendering…" else "Render as audio clip",
+            Modifier.fillMaxWidth().padding(top = 8.dp),
+            strong = true,
+        ) {
+            if (!vm.clipRendering) {
+                vm.renderClipToAudio(index)
+                onDismiss()
             }
         }
     }

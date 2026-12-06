@@ -138,6 +138,7 @@ object NativeEngine {
         return playing
     }
     fun offlineEnd() { Engine.call(PAGE, "ne_offlineEnd") }
+    fun offlineDry(on: Boolean) { Engine.call(PAGE, "ne_offlineDry", if (on) 1 else 0) }
 
     fun mp3Open(sampleRate: Int, kbps: Int): Long = Engine.call(PAGE, "ne_mp3Open", sampleRate, kbps).toLong()
     fun mp3Encode(handle: Long, pcm: FloatArray, frames: Int): ByteArray =
