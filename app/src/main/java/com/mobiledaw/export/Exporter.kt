@@ -155,6 +155,13 @@ class Exporter(
      * renders until the song is over and the tail has gone quiet (at most 10 s of tail). Returns
      * the frames rendered.
      */
+    private val allEffects = project.masterEffects + project.mixerTracks.flatMap { it.effects } + project.channels.flatMap { it.effects }
+    private val quietSeconds: Float = 0.25f + (allEffects.filter { it.type == com.mobiledaw.model.EffectType.DELAY && !it.bypass }
+        .maxOfOrNull { (it.delay ?: com.mobiledaw.model.DelaySettings()).let { d -> d.seconds(project.bpm) * (1f + maxOf(0f, d.offset)) } } ?: 0f)
+    // A long reverb rings past 10 s; let the export keep it (up to 30 s).
+    private val maxTailSeconds: Float = maxOf(10f, minOf(30f, allEffects.filter { it.type == com.mobiledaw.model.EffectType.REVERB && !it.bypass }
+        .maxOfOrNull { (it.reverb ?: com.mobiledaw.model.ReverbSettings()).let { r -> r.predelay / 1000f + r.decay * 1.5f } } ?: 0f))
+
     private suspend fun render(mask: Long, sinks: List<AudioSink>, sampleRate: Int, songFrames: Long, exactFrames: Long?, onProgress: (Float) -> Unit): Long {
         val buf = FloatArray(block * 2)
         var frames = 0L
@@ -174,9 +181,10 @@ class Exporter(
                     tail += want
                     var peak = 0f
                     for (i in 0 until want * 2) peak = maxOf(peak, abs(buf[i]))
-                    // -80 dB for a quarter of a second counts as silence.
+                    // -80 dB for a quarter of a second counts as silence, or for longer than the
+                    // longest echo time when a Delay is on (the gap between two repeats is quiet).
                     quietTail = if (peak < 1e-4f) quietTail + want else 0
-                    if (quietTail >= sampleRate / 4 || tail >= 10L * sampleRate) break
+                    if (quietTail >= (quietSeconds * sampleRate).toLong() || tail >= (maxTailSeconds * sampleRate).toLong()) break
                 }
                 val expected = exactFrames ?: (songFrames + sampleRate / 2)
                 if (frames % (block * 8) == 0L) onProgress((frames.toFloat() / expected).coerceIn(0f, 1f))

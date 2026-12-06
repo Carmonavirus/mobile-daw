@@ -4,10 +4,12 @@
 #include <cstdio>
 #include <set>
 
+#include "fx/Delay.h"
 #include "fx/KeyDetector.h"
 #include "fx/Mixer.h"
 #include "fx/ParametricEq.h"
 #include "fx/PitchCorrector.h"
+#include "fx/Reverb.h"
 #include "fx/SoftClipper.h"
 #include "soundcheck.h"
 
@@ -114,10 +116,87 @@ Spec keySpec() {
     return s;
 }
 
+// Reverb parameters in ReverbParam order.
+std::vector<float> reverb(float predelayMs, float size, float decay, float damping, float bass, float diffusion,
+                          float early, float mod, float lowCut, float highCut, float width, float mix) {
+    return {predelayMs, size, decay, damping, bass, diffusion, early, mod, lowCut, highCut, width, mix};
+}
+
+Spec reverbSpec() {
+    Spec s;
+    s.name = "Reverb";
+    s.type = kFxReverb;
+    s.make = soundcheck::make<Reverb>();
+    // A vocal hall on an insert: 20 ms pre-delay, 1.8 s, 200 Hz / 9 kHz cuts, 25% mix.
+    s.typical = reverb(20, 0.5f, 1.8f, 6000, 1, 0.8f, 0.5f, 0.3f, 200, 9000, 1, 0.25f);
+    // Longest, biggest, brightest, widest, all wet.
+    s.extreme = reverb(250, 1, 20, 20000, 2, 1, 1, 1, 20, 20000, 1.5f, 1);
+    s.neutral = reverb(20, 0.5f, 1.8f, 6000, 1, 0.8f, 0.5f, 0.3f, 200, 9000, 1, 0);  // mix 0: dry only
+    s.nullDb = -300;  // bit exact
+    // On noise or music a 100% wet tail is about as loud as the dry sound (-2..+2 dB across
+    // sizes and decays). A slow sine sweep is the worst case: a steady tone keeps feeding the
+    // room's resonances for the whole 1.8 s decay and piles up (measured ~10 dB at 25%).
+    s.maxGainDb = 11.0;
+    // RT60 1.8 s reaches -60 dB at 1.8 s; -120 dB from a -6 dBFS input needs ~3.3 s more, plus pre-delay.
+    s.tailSeconds = 4.0;
+    // Left and right tails are decorrelated on purpose (that is the stereo width of a room),
+    // so mono in does not give identical sides. Width 0 gives mono; see fx_test.
+    s.stereoTolDb = 0;
+    s.jumps = {{kRevMix, 0.25f, 0.6f, "mix jumps 25% -> 60%"},
+               {kRevSize, 0.5f, 1.0f, "size jumps 50% -> 100%"},
+               {kRevDecay, 1.8f, 8.0f, "decay jumps 1.8 -> 8 s"},
+               {kRevPredelay, 20, 150, "pre-delay jumps 20 -> 150 ms"},
+               {kRevDamping, 6000, 1500, "damping jumps 6 -> 1.5 kHz"},
+               {kRevHighCut, 9000, 2000, "high cut jumps 9 -> 2 kHz"},
+               {kRevLowCut, 200, 800, "low cut jumps 200 -> 800 Hz"},
+               {kRevWidth, 1, 0, "width jumps 100% -> 0%"},
+               {kRevEarly, 0.5f, 1, "early jumps 50% -> 100%"}};
+    s.printResponse = false;
+    s.cpuPct = 6.0;  // FDN reverb budget (playbook section 8)
+    return s;
+}
+
+// Delay parameters in DelayParam order.
+std::vector<float> delay(float timeL, float timeR, float feedback, float mode, float lowCut, float highCut,
+                         float drive, float wow, float duck, float width, float mix) {
+    return {timeL, timeR, feedback, mode, lowCut, highCut, drive, wow, duck, width, mix};
+}
+
+Spec delaySpec() {
+    Spec s;
+    s.name = "Delay";
+    s.type = kFxDelay;
+    s.make = soundcheck::make<Delay>();
+    // 1/8 dotted at 120 BPM (0.375 s), 35% feedback, 150 Hz / 6 kHz in the loop, 25% mix.
+    s.typical = delay(0.375f, 0.375f, 0.35f, kDelayStereo, 150, 6000, 0.2f, 0.2f, 0, 1, 0.25f);
+    s.extreme = delay(4, 0.001f, 1, kDelayPingPong, 20, 20000, 1, 1, 1, 1, 1);
+    s.neutral = delay(0.375f, 0.375f, 0.35f, kDelayStereo, 150, 6000, 0.2f, 0.2f, 0, 1, 0);
+    s.nullDb = -300;
+    // A steady tone adds up with its own repeats (1 + 0.5 x (1 + 0.35 + 0.35^2 ...) = +4.6 dB).
+    s.maxGainDb = 5.5;
+    // Each repeat is -9 dB plus the loop filters: about 13 repeats of 0.375 s to reach -120 dB.
+    s.tailSeconds = 6.0;
+    s.jumps = {{kDlyTimeL, 0.375f, 0.25f, "left time jumps 1/8 dotted -> 1/8"},
+               {kDlyFeedback, 0.35f, 0.8f, "feedback jumps 35% -> 80%"},
+               {kDlyMix, 0.25f, 0.6f, "mix jumps 25% -> 60%"},
+               {kDlyHighCut, 6000, 1500, "high cut jumps 6 -> 1.5 kHz"},
+               {kDlyLowCut, 150, 800, "low cut jumps 150 -> 800 Hz"},
+               {kDlyDrive, 0.2f, 1, "drive jumps 20% -> 100%"},
+               {kDlyWow, 0.2f, 1, "wow jumps 20% -> 100%"},
+               {kDlyDuck, 0, 1, "ducking jumps 0 -> 100%"},
+               {kDlyWidth, 1, 0, "width jumps 100% -> 0%"}};
+    // Full drive with a bright loop: the curve has no corner, so folding stays far down.
+    s.aliasParams = delay(0.1f, 0.1f, 0.5f, kDelayStereo, 20, 12000, 1, 0, 0, 1, 1);
+    s.aliasDb = -60;
+    s.printResponse = false;
+    s.cpuPct = 1.5;  // simple delay budget is 1%; Hermite reads, two filters and wow per side
+    return s;
+}
+
 }  // namespace
 
 int main() {
-    const std::vector<Spec> specs = {eqSpec(), clipSpec(), pitchSpec(), keySpec()};
+    const std::vector<Spec> specs = {eqSpec(), clipSpec(), pitchSpec(), keySpec(), delaySpec(), reverbSpec()};
     soundcheck::Bench bench;
     std::set<int> covered;
     for (const auto& s : specs) {

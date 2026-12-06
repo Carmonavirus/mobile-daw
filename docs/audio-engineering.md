@@ -65,7 +65,10 @@ Existing effects, as references:
 | Pitch Correct | `PitchCorrector.*` | YIN on a decimated copy, PSOLA grains, fixed latency with matching dry delay |
 | Key Detector | `KeyDetector.*` | Pass-through analyser, decimate then FFT, results via atomics |
 | Clip stretch | `ClipStretch.*` | Offline pitch/time (not a mixer effect) |
+| Delay | `Delay.*` | Crossfaded read heads for time changes, filters + ADAA saturation inside a feedback loop, ducking |
+| Reverb | `Reverb.*` | FDN with Hadamard mixing, per-sample ramped line lengths, frequency-dependent decay |
 | Shared | `Denormal.h` | `flushDenormal()` for recursive state, once per block |
+| Shared | `SpaceDsp.h` | `Glide`, TPT `Svf` (per-sample denormal snap), Hermite `Ring` (flushes on write), mix law |
 
 ## 3. Adding an effect (checklist)
 
@@ -193,22 +196,49 @@ threshold -36..0 dB, post -36..+12 dB, defaults 0 / -6 / 0.
   volume. Mix knob for parallel saturation.
 
 ### Delay
-- Times synced to tempo (1/4, 1/8 dotted, 1/8 triplet...) or ms (1-2000 ms).
-- Feedback 0..95% (never 100% without a limiter in the loop), filters in the feedback path
-  (high-pass 100-300 Hz, low-pass 3-8 kHz) so repeats darken like tape.
-- Ping-pong by crossing feedback between sides. Optional soft saturation in the loop.
-- Defaults: 1/8 dotted, feedback 35%, mix 25%, LP 6 kHz, HP 150 Hz.
+Built (`Delay`, type 5). What each control is for, and how ours does it:
+- **Time**: synced note values (1/32..1 bar x straight / dotted 1.5 / triplet 2/3), worked out
+  in Kotlin from the BPM, or free 1-2000 ms. Up to 4 s. A time change **crossfades** two read
+  heads over 50 ms (smoothstep): clean jump, no pitch zip. **Offset R** scales the right time
+  (-50..+50%) for width (Haas below ~30 ms, rhythmic above).
+- **Feedback** 0..100% maps to 0..0.98 loop gain; the loop also holds the filters and the
+  saturator (slope <= 1), so it cannot run away.
+- **Low cut / High cut in the loop** (TPT SVF, 12 dB/oct): every repeat is filtered again, so
+  the trail thins and darkens like tape generations. Defaults HP 150 Hz, LP 6 kHz.
+- **Drive**: cubic soft clip `u - 4/27 u^3` (flat top at u = 1.5, no corner) with first-order
+  **ADAA**; only the distortion residual is added to the clean repeat, so the linear part keeps
+  full brightness and the ADAA half-sample lag never combs. Measured -61..-66 dBc aliasing at
+  full drive with a bright loop, no oversampling.
+- **Wow**: 0.6 Hz wow + 5.3 Hz flutter (4%), up to 2.5 ms, same on both sides (one tape).
+  Hermite reads.
+- **Ducking**: envelope (5 ms attack, 250 ms release) on the input dips the wet:
+  `1 / (1 + 8 * duck * env)` (~-10 dB under a -10 dBFS vocal at 100%).
+- **Mode**: stereo, ping-pong (mono in, feedback crosses sides, first echo left), mono.
+- Mix law (shared with Reverb, `SpaceDsp.h`): dry = min(1, 2(1-mix)), wet = min(1, 2 mix).
+- Defaults: 1/8 dotted, feedback 35%, mix 25%, LP 6 kHz, HP 150 Hz, drive 15%, wow 10%.
+- Measured: ~0.4% CPU. Exports wait for silence longer than the longest echo time.
 
 ### Reverb
-- Algorithmic: feedback delay network (FDN) of 8 delay lines (prime-ish lengths 30-100 ms
-  scaled by Size) with a Hadamard/Householder mixing matrix, per-line damping low-pass, and
-  slow modulation (0.5-1 Hz, a few samples) to avoid metallic ringing. Early reflections from
-  a short multi-tap delay. Input diffusion with 4 allpasses.
-- Decay: per-line feedback gain `g = 10^(-3 * delay / RT60)`; damping makes highs decay faster.
-- Pre-delay 0-200 ms, high-pass on the input (~200 Hz) keeps mixes clean.
-- Defaults: size 50%, decay 1.8 s, pre-delay 20 ms, damping 6 kHz, mix 20%.
-- Tail: the sound check's `tailSeconds` must cover RT60 + pre-delay, and the tail must reach
-  -120 dBFS (denormal flush on every line).
+Built (`Reverb`, type 6). Signal path: pre-delay -> early reflections (6 taps per side, scaled
+by Size) -> input diffusion (4 Schroeder allpasses per side, gain 0.72 x Diffusion) -> 8-line
+FDN (lengths 31-74 ms x Size scale 0.3..1.5, 8x8 Hadamard, Hermite reads with 8 slow LFOs
+0.31-1.11 Hz) -> wet low cut / high cut -> M/S width -> mix.
+- **Pre-delay** 0-250 ms (crossfaded heads, like the delay). 10-40 ms keeps vocals upfront.
+- **Size**: line lengths and ER spacing. Ramped per sample between 16-sample control steps
+  (stepping the read position clicked: 37x on the bench).
+- **Decay** 0.2-20 s: per-line `g = 10^(-3 * len / RT60)`. Measured RT60 within 7% of the knob.
+- **Damping** 1-20 kHz: one-pole low-pass in each line, so highs die faster (like absorbent walls).
+- **Bass decay** x0.5-2: one-pole split at 250 Hz, lows get their own `g` for RT60 x Bass.
+  Proven stable: `|gMid + (gLow - gMid) L(w)| <= max(g) < 1` for a one-pole L.
+- **Early** level, **Movement** (LFO depth up to 1 ms, ~11 cents at 1 Hz), **Low/High cut**
+  on the wet only (defaults 200 Hz / 9 kHz), **Width** 0-150% (M/S on the wet).
+- Wet level: on noise, 100% wet is within about +-2 dB of the dry across sizes and decays.
+  A slow sine sweep piles up ~10 dB at 25% (steady tones feed room resonances); that is what a
+  real room does, and why the bench allows it.
+- Left and right tails are decorrelated on purpose, so the bench's "stereo" check is off;
+  Width 0 gives an exactly mono reverb (space_test).
+- Measured: ~0.9% CPU, ~1.1 MB (allocated lazily by `EffectSlot::ensure`).
+- Ideas for later: freeze, tempo-synced pre-delay, a shimmer (pitch-shifted feedback) mode.
 
 ### Chorus / flanger / phaser
 - Chorus: 2-3 modulated delays of 7-25 ms, LFO 0.1-2 Hz, depth 1-5 ms, voices spread across
@@ -270,7 +300,7 @@ Aim for **under 50% of a core in total** for a busy project, so the system never
 
 The CI number is one desktop core rendering 48 kHz stereo in real time; phones are 3-6x
 slower per core and throttle when hot. Measured today: EQ 0.1-0.2%, Soft Clipper ~1.3%,
-Pitch Correct ~1.8%, Key Detector ~0.1%.
+Pitch Correct ~1.8%, Key Detector ~0.1%, Delay ~0.4%, Reverb ~0.9%.
 
 Cheapening tips: compute coefficients per block or per glide step, not per sample; skip work
 when the input is silent and the tail has finished; use float for audio and double only for
@@ -316,4 +346,6 @@ filter cannot null deeper than ~-88 dB), write down why next to it.
 
 Things the bench caught on day one, as examples of what it is for: EQ band moves clicked
 (coefficients jumped per block; now they glide on an 8-sample grid) and its filters went
-subnormal on silence (30x slower tail); the Key Detector's filters did the same (90x).
+subnormal on silence (30x slower tail); the Key Detector's filters did the same (90x). For the Reverb and Delay it caught Size steps
+clicking (37x), a bright loop filter going subnormal inside one block at 96 kHz, and -20 dBc
+aliasing from the first drive curve (fixed with ADAA, now -61 dBc).
