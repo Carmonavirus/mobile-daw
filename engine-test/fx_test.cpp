@@ -10,6 +10,8 @@
 #include "fx/PitchCorrector.h"
 #include "fx/SoftClipper.h"
 #include "fx/KeyDetector.h"
+#include "fx/Delay.h"
+#include "fx/Reverb.h"
 
 using namespace daw;
 using namespace daw::fx;
@@ -400,6 +402,46 @@ int main() {
     const double mOff = masterPeak(false), mOn = masterPeak(true);
     check(mOff > 0.1, "core: master without effects is audible", mOff);
     check(mOn < 0.26 && mOn > 0.01, "core: master soft clipper + post in renderMix", mOn);
+
+    // ---- reverb and delay in the core: on the master and on a channel, the tail outlives the note
+    double dryLate = 0;
+    for (int type : {int(kFxNone), int(kFxReverb), int(kFxDelay)}) {
+        for (int insert : {int(kMasterInsert), int(kChannelInsertBase)}) {
+            Core core;
+            core.setSampleRate(48000);
+            core.setChannelCount(1);
+            core.setChannel(0, 5, 1.0f, 0.0f, false, false);
+            core.setMasterVolume(1.0f);
+            if (type != kFxNone) core.setInsertEffect(insert, 0, type, false);
+            if (type == kFxReverb) {
+                const float p[kRevParamCount] = {20, 0.5f, 1.8f, 6000, 1, 0.8f, 0.5f, 0.3f, 200, 9000, 1, 0.5f};
+                for (int i = 0; i < kRevParamCount; ++i) core.setEffectParam(insert, 0, i, p[i]);
+            } else {
+                const float p[kDlyParamCount] = {0.3f, 0.3f, 0.5f, 0, 150, 6000, 0.2f, 0.1f, 0, 1, 0.5f};
+                for (int i = 0; i < kDlyParamCount; ++i) core.setEffectParam(insert, 0, i, p[i]);
+            }
+            // A short note (1/8 at 120 BPM = 0.25 s) in a 4-beat loop; listen after it ends.
+            std::vector<NoteEvent> ev{{0, 0, kTicksPerBeat / 2, 69, 1.0f}};
+            core.setSequence(ev, kTicksPerBeat * 8);
+            core.setPlaying(true);
+            std::vector<float> buf(2 * 48000);
+            core.renderMix(buf.data(), 48000);
+            double late = 0;
+            bool nan = false;
+            for (size_t i = 0; i < buf.size(); ++i) {
+                nan |= !std::isfinite(buf[i]);
+                if (i >= 2 * 28800) late = std::max(late, double(std::fabs(buf[i])));  // after 0.6 s
+            }
+            if (type == kFxNone) {
+                dryLate = late;
+                continue;
+            }
+            char b[96];
+            std::snprintf(b, sizeof b, "core: %s on %s rings on after the note", type == kFxReverb ? "reverb" : "delay",
+                          insert == kMasterInsert ? "master" : "a channel");
+            check(late > 3 * dryLate + 0.003 && !nan, b, late);
+        }
+    }
 
     // ---- key detector
     {

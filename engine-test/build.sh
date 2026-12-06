@@ -41,4 +41,6 @@ done
 # Sound check bench: every mixer effect through the same battery (docs/audio-engineering.md).
 # Only the effects themselves, so it builds in seconds.
 g++ -std=c++17 -O2 -Wall -Wextra -I$CPP engine-test/soundcheck_test.cpp $CPP/fx/*.cpp -pthread -lm -o "$OUT/soundcheck"
+# Reverb and Delay: what each knob does (RT60, echo timing, ping-pong, ducking...).
+g++ -std=c++17 -O2 -Wall -Wextra -I$CPP engine-test/space_test.cpp $CPP/fx/*.cpp -pthread -lm -o "$OUT/spacetest"
 true
