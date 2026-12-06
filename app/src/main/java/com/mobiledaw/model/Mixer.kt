@@ -26,6 +26,8 @@ enum class EffectType(val id: Int, val label: String, val blurb: String) {
     PITCH(2, "Pitch Correct", "Pull the voice to the notes of a key"),
     CLIP(3, "Soft Clipper", "Drive it in and round off the peaks"),
     KEY(4, "Key Detector", "Listens and tells you which key the sound is in"),
+    DELAY(5, "Delay", "Tape echoes in time with the song"),
+    REVERB(6, "Reverb", "Put the sound in a room, plate or hall"),
 }
 
 /** Band shapes. The id must match fx::BandType in app/src/main/cpp/fx/ParametricEq.h. */
@@ -244,6 +246,127 @@ class KeyReading(raw: FloatArray) {
     }
 }
 
+/** Note lengths a synced Delay can use, in beats (quarter notes). */
+enum class DelayNote(val label: String, val beats: Float) {
+    N32("1/32", 0.125f),
+    N16("1/16", 0.25f),
+    N8("1/8", 0.5f),
+    N4("1/4", 1f),
+    N2("1/2", 2f),
+    BAR("1 bar", 4f),
+}
+
+/** Straight, dotted (x1.5, swings against the beat) or triplet (x2/3). */
+enum class DelayFeel(val label: String, val factor: Float, val suffix: String) {
+    STRAIGHT("Straight", 1f, ""),
+    DOTTED("Dotted", 1.5f, " dotted"),
+    TRIPLET("Triplet", 2f / 3f, " triplet"),
+}
+
+/** Matches fx::DelayMode in app/src/main/cpp/fx/Delay.h. */
+enum class DelayMode(val label: String) {
+    STEREO("Stereo"),
+    PING_PONG("Ping-pong"),
+    MONO("Mono"),
+}
+
+/**
+ * Delay settings. Matches fx::DelayParam in app/src/main/cpp/fx/Delay.h; the synced note
+ * becomes seconds here, from the project tempo, so the echoes follow tempo changes.
+ */
+@Serializable
+data class DelaySettings(
+    /** Follow the song tempo (note values) or a free time in ms. */
+    val sync: Boolean = true,
+    val note: DelayNote = DelayNote.N8,
+    val feel: DelayFeel = DelayFeel.DOTTED,
+    val ms: Float = 375f,
+    /** Right side time relative to the left, -0.5..0.5 (0 = same; a little = wide). */
+    val offset: Float = 0f,
+    /** 0..1: how many repeats. */
+    val feedback: Float = 0.35f,
+    val mode: DelayMode = DelayMode.STEREO,
+    /** Hz: every repeat loses lows below this. */
+    val lowCut: Float = 150f,
+    /** Hz: every repeat loses highs above this (darker trail). */
+    val highCut: Float = 6000f,
+    /** 0..1: tape saturation on the repeats. */
+    val drive: Float = 0.15f,
+    /** 0..1: slow tape pitch wobble. */
+    val wow: Float = 0.1f,
+    /** 0..1: echoes dip while the sound plays, swell in the gaps. */
+    val duck: Float = 0f,
+    /** 0..1: stereo width of the echoes. */
+    val width: Float = 1f,
+    val mix: Float = 0.25f,
+) {
+    /** Echo time in seconds at [bpm]. */
+    fun seconds(bpm: Int): Float =
+        (if (sync) note.beats * feel.factor * 60f / bpm.coerceAtLeast(1) else ms / 1000f).coerceIn(MIN_SECONDS, MAX_SECONDS)
+
+    fun timeLabel(bpm: Int): String = if (sync) note.label + feel.suffix else "${ms.toInt()} ms"
+
+    fun toParams(bpm: Int): FloatArray {
+        val left = seconds(bpm)
+        val right = (left * (1f + offset)).coerceIn(MIN_SECONDS, MAX_SECONDS)
+        return floatArrayOf(left, right, feedback, mode.ordinal.toFloat(), lowCut, highCut, drive, wow, duck, width, mix)
+    }
+
+    companion object {
+        const val MIN_SECONDS = 0.001f
+        /** fx::Delay::kMaxSeconds. */
+        const val MAX_SECONDS = 4f
+    }
+}
+
+/** Starting points for the Delay, each a full setting. */
+enum class DelayPreset(val label: String, val blurb: String, val settings: DelaySettings) {
+    DOTTED("1/8 dotted", "The classic pop/trap vocal echo", DelaySettings()),
+    SLAPBACK("Slapback", "One quick tape bounce, rockabilly and rap vocals", DelaySettings(sync = false, ms = 110f, feedback = 0.08f, mode = DelayMode.MONO, lowCut = 200f, highCut = 5000f, drive = 0.3f, wow = 0.1f, mix = 0.3f)),
+    PING_PONG("Ping-pong", "Quarter-note echoes bouncing left and right", DelaySettings(note = DelayNote.N4, feel = DelayFeel.STRAIGHT, feedback = 0.4f, mode = DelayMode.PING_PONG, lowCut = 200f, highCut = 7000f, mix = 0.25f)),
+    THROW("Vocal throw", "Echoes duck under the voice and bloom in the gaps", DelaySettings(note = DelayNote.N4, feel = DelayFeel.STRAIGHT, feedback = 0.45f, lowCut = 300f, highCut = 5500f, drive = 0.2f, duck = 0.7f, mix = 0.35f)),
+    DUB("Dub echo", "Long dark repeats that saturate as they build", DelaySettings(note = DelayNote.N4, feel = DelayFeel.DOTTED, feedback = 0.68f, lowCut = 300f, highCut = 2500f, drive = 0.55f, wow = 0.3f, mix = 0.35f)),
+    WIDE("Wide double", "Short offset echoes that widen a mono sound", DelaySettings(sync = false, ms = 18f, offset = 0.45f, feedback = 0f, lowCut = 150f, highCut = 9000f, drive = 0f, wow = 0.25f, mix = 0.3f)),
+}
+
+/** Reverb settings. Matches fx::ReverbParam in app/src/main/cpp/fx/Reverb.h. */
+@Serializable
+data class ReverbSettings(
+    /** ms before the room answers. */
+    val predelay: Float = 20f,
+    /** 0..1 room size. */
+    val size: Float = 0.5f,
+    /** s, RT60 of the mids. */
+    val decay: Float = 1.8f,
+    /** Hz above which the tail fades faster. */
+    val damping: Float = 6000f,
+    /** Bass decay relative to the mids, 0.5..2. */
+    val bass: Float = 1f,
+    /** 0..1: separate echoes to smooth wash. */
+    val diffusion: Float = 0.8f,
+    /** 0..1: early reflections level. */
+    val early: Float = 0.5f,
+    /** 0..1: slow movement in the tail. */
+    val mod: Float = 0.3f,
+    val lowCut: Float = 200f,
+    val highCut: Float = 9000f,
+    /** 0..1.5 */
+    val width: Float = 1f,
+    val mix: Float = 0.2f,
+) {
+    fun toParams() = floatArrayOf(predelay, size, decay, damping, bass, diffusion, early, mod, lowCut, highCut, width, mix)
+}
+
+/** Starting points for the Reverb, each a full setting. */
+enum class ReverbPreset(val label: String, val blurb: String, val settings: ReverbSettings) {
+    ROOM("Room", "A natural small room: close, short, real", ReverbSettings(predelay = 5f, size = 0.3f, decay = 0.7f, damping = 7000f, diffusion = 0.7f, early = 0.8f, mod = 0.2f, lowCut = 150f, highCut = 10000f, mix = 0.2f)),
+    PLATE("Vocal plate", "Bright, smooth and dense; sits behind a voice", ReverbSettings(predelay = 25f, size = 0.45f, decay = 1.6f, damping = 9000f, bass = 0.8f, diffusion = 0.95f, early = 0.2f, mod = 0.4f, lowCut = 250f, highCut = 11000f, mix = 0.2f)),
+    HALL("Hall", "A big concert hall with a warm tail", ReverbSettings(predelay = 30f, size = 0.8f, decay = 2.8f, damping = 5000f, bass = 1.3f, diffusion = 0.85f, early = 0.4f, mod = 0.35f, lowCut = 150f, highCut = 8000f, width = 1.1f, mix = 0.22f)),
+    DRUMS("Drum room", "Short punchy ambience for kicks and snares", ReverbSettings(predelay = 0f, size = 0.25f, decay = 0.5f, damping = 6000f, bass = 0.7f, diffusion = 0.6f, early = 1f, mod = 0.1f, lowCut = 120f, highCut = 9000f, mix = 0.18f)),
+    AMBIENT("Big ambient", "Huge, slow, wide wash for pads and fx", ReverbSettings(predelay = 60f, size = 1f, decay = 8f, damping = 4000f, bass = 1.4f, diffusion = 1f, early = 0.3f, mod = 0.6f, lowCut = 200f, highCut = 7000f, width = 1.3f, mix = 0.35f)),
+    GLUE("Mix glue", "A touch of shared space for the whole master", ReverbSettings(predelay = 10f, size = 0.4f, decay = 1f, damping = 6000f, bass = 0.8f, diffusion = 0.9f, early = 0.5f, mod = 0.3f, lowCut = 300f, highCut = 8000f, mix = 0.08f)),
+}
+
 @Serializable
 data class Effect(
     val id: Long,
@@ -253,12 +376,16 @@ data class Effect(
     val pitch: PitchSettings? = null,
     val clip: ClipSettings? = null,
     val key: KeySettings? = null,
+    val delay: DelaySettings? = null,
+    val reverb: ReverbSettings? = null,
 ) {
     fun params(project: Project): FloatArray = when (type) {
         EffectType.EQ -> (eq ?: EqSettings.flat()).toParams()
         EffectType.PITCH -> (pitch ?: PitchSettings()).toParams(project)
         EffectType.CLIP -> (clip ?: ClipSettings()).toParams()
         EffectType.KEY -> (key ?: KeySettings()).toParams()
+        EffectType.DELAY -> (delay ?: DelaySettings()).toParams(project.bpm)
+        EffectType.REVERB -> (reverb ?: ReverbSettings()).toParams()
     }
 }
 

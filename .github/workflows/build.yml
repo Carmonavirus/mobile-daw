@@ -50,6 +50,10 @@ jobs:
         run: |
           # Built by engine-test/build.sh in the first step. See docs/audio-engineering.md.
           cd engine-test && ./out/soundcheck
+      - name: Reverb and Delay knob tests (RT60, echo timing, ping-pong, ducking)
+        run: |
+          # Built by engine-test/build.sh in the first step.
+          cd engine-test && ./out/spacetest
       - name: Build and run the metronome and count-in test
         run: |
           mkdir -p engine-test/out
