@@ -17,6 +17,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.positionChange
 import com.mobiledaw.model.MAX_PLAYLIST_ROWS
@@ -266,7 +267,7 @@ fun PlaylistScreen(vm: DawViewModel) {
     val density = LocalDensity.current
     // Waveforms of the audio files, worked out once per clip list.
     val audioPeaks = remember(project.audioClips.map { it.path }.distinct()) {
-        project.audioClips.map { it.path }.distinct().associateWith { vm.samplePeaks(it, 1200) }
+        project.audioClips.map { it.path }.distinct().associateWith { vm.sampleTimePeaks(it) }
     }
 
     // Mini piano roll of each pattern, drawn inside its clips (worked out when notes or sounds change).
@@ -652,18 +653,34 @@ fun PlaylistScreen(vm: DawViewModel) {
                                 Size(bw - cellGap * 2, lh - gap * 2),
                                 CornerRadius(minOf(8.dp.toPx(), bw / 4f)),
                             )
-                            // Zoomed in: faint beat lines inside each bar.
-                            if (barW >= 110.dp) {
-                                for (beat in 1 until TICKS_PER_BAR / TICKS_PER_BEAT) {
-                                    val bx = bar * bw + beat * bw * TICKS_PER_BEAT / TICKS_PER_BAR
-                                    drawLine(
-                                        DawColors.Muted.copy(alpha = 0.18f),
-                                        Offset(bx, header + lane * lh + gap * 3),
-                                        Offset(bx, header + (lane + 1) * lh - gap * 3),
-                                        1.dp.toPx(),
-                                    )
-                                }
+                        }
+                    }
+                    // Grid lines for the snap setting: Beat shows a line per beat, Step a line per
+                    // step (beats a bit stronger). Bar and Free keep just the bar cells. Lines that
+                    // would sit too close together at this zoom are left out (steps fall back to beats).
+                    val snap = vm.playlistSnap
+                    val minSpacing = 5.dp.toPx()
+                    val tickW = bw / TICKS_PER_BAR
+                    val lineTicks = when {
+                        snap != TICKS_PER_BEAT && snap != TICKS_PER_STEP -> 0
+                        snap == TICKS_PER_STEP && TICKS_PER_STEP * tickW >= minSpacing -> TICKS_PER_STEP
+                        TICKS_PER_BEAT * tickW >= minSpacing -> TICKS_PER_BEAT
+                        else -> 0
+                    }
+                    if (lineTicks > 0 && rows > 0) {
+                        val top = header + gap
+                        val bottom = header + rows * lh - gap
+                        val thin = 1.dp.toPx()
+                        val beatColor = DawColors.Muted.copy(alpha = 0.32f)
+                        val stepColor = DawColors.Muted.copy(alpha = 0.16f)
+                        val endTick = bars * TICKS_PER_BAR
+                        var t = lineTicks
+                        while (t < endTick) {
+                            if (t % TICKS_PER_BAR != 0) {
+                                val lx = t * tickW
+                                drawLine(if (t % TICKS_PER_BEAT == 0) beatColor else stepColor, Offset(lx, top), Offset(lx, bottom), thin)
                             }
+                            t += lineTicks
                         }
                     }
 
@@ -730,10 +747,17 @@ fun PlaylistScreen(vm: DawViewModel) {
                             drawRoundRect(DawColors.Ink.copy(alpha = 0.35f), Offset(x, y), Size(w, h), corner, style = Stroke(1.5.dp.toPx()))
                         }
                         val (a, b) = ClipEdit.trimFractions(clip)
-                        drawWave(
-                            audioPeaks[clip.path], x, y + 16.dp.toPx(), w, h - 18.dp.toPx(),
-                            DawColors.Accent.copy(alpha = fade), from = a, to = b, reverse = clip.reverse,
-                        )
+                        // The waveform is laid on the real timeline (start tick to the exact end,
+                        // not the box, which is inset a little and rounded to whole ticks), so a hit
+                        // in the file is drawn on the beat where it plays; the box just crops it.
+                        val waveX = g.x(clip.startTick)
+                        val waveW = clip.exactLengthTicks(p.bpm) / TICKS_PER_BAR * bw
+                        clipRect(x, y, x + w, y + h) {
+                            drawWave(
+                                audioPeaks[clip.path], waveX, y + 16.dp.toPx(), waveW, h - 18.dp.toPx(),
+                                DawColors.Accent.copy(alpha = fade), from = a, to = b, reverse = clip.reverse,
+                            )
+                        }
                         val tags = buildList {
                             if (clip.reverse) add("rev")
                             if (clip.pitchSemis != 0) add((if (clip.pitchSemis > 0) "+${clip.pitchSemis}" else "${clip.pitchSemis}") + if (clip.keepsTempo) " str" else "")
@@ -982,7 +1006,7 @@ private fun AudioClipWindow(vm: DawViewModel, id: Long, onDismiss: () -> Unit) {
         return
     }
     fun set(transform: (AudioClip) -> AudioClip) = vm.updateAudioClip(id, transform)
-    val peaks = remember(clip.path) { vm.samplePeaks(clip.path, 400) }
+    val peaks = remember(clip.path) { vm.sampleTimePeaks(clip.path) }
     ClipWindowFrame(clip.name, onDismiss, onRename = { name -> set { it.copy(name = name) } }) {
         val (a, b) = ClipEdit.trimFractions(clip)
         Canvas(
@@ -1327,12 +1351,21 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawWave(
     val step = 2.dp.toPx()
     val mid = y + h / 2f
     val scale = if (normalize) 1f else 1f / (peaks.maxOrNull()?.coerceAtLeast(0.05f) ?: 1f)
+    val n = peaks.size
     var px = 0f
     while (px < w) {
-        // Position inside the used part of the file (from..to), read backwards for reversed clips.
-        val t = if (reverse) 1f - px / w else px / w
-        val i = ((from + (to - from) * t) * peaks.size).toInt().coerceIn(0, peaks.size - 1)
-        val a = (peaks[i] * scale).coerceIn(0.03f, 1f) * h / 2f
+        // The part of the file under this bar (from..to picks the used part; reversed clips read
+        // it backwards). Takes the loudest peak in that stretch, so hits are neither dropped when
+        // zoomed out nor smeared earlier than where they play when zoomed in.
+        val t0 = px / w
+        val t1 = minOf(1f, (px + step) / w)
+        val a0 = if (reverse) 1f - t1 else t0
+        val a1 = if (reverse) 1f - t0 else t1
+        val i0 = ((from + (to - from) * a0) * n).toInt().coerceIn(0, n - 1)
+        val i1 = ((from + (to - from) * a1) * n).toInt().coerceIn(i0 + 1, n)
+        var peak = 0f
+        for (i in i0 until i1) if (peaks[i] > peak) peak = peaks[i]
+        val a = (peak * scale).coerceIn(0.03f, 1f) * h / 2f
         drawLine(color, Offset(x + px, mid - a), Offset(x + px, mid + a), 1.2.dp.toPx())
         px += step
     }

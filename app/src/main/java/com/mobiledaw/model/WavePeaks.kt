@@ -16,11 +16,11 @@ object WavePeaks {
         val frames = left.size
         if (frames == 0 || bins <= 0) return FloatArray(0)
         val out = FloatArray(bins)
-        val per = maxOf(1, frames / bins)
         for (b in 0 until bins) {
             var peak = 0f
             val from = (b.toLong() * frames / bins).toInt()
-            val to = minOf(frames, from + per)
+            // Up to where the next part starts, so no frames fall between two parts.
+            val to = maxOf(from + 1, ((b + 1).toLong() * frames / bins).toInt()).coerceAtMost(frames)
             for (i in from until to) {
                 peak = maxOf(peak, abs(left[i]))
                 if (right != null && i < right.size) peak = maxOf(peak, abs(right[i]))
@@ -30,5 +30,20 @@ object WavePeaks {
         val max = out.maxOrNull()?.takeIf { it > 0f } ?: 1f
         for (i in out.indices) out[i] /= max
         return out
+    }
+
+    /** Parts per second for playlist waveforms: 5 ms each, so a hit is drawn where it plays. */
+    const val PER_SECOND = 200
+
+    /**
+     * How many parts to split a sound of [frames] at [sampleRate] into for a waveform that keeps
+     * hits on the beat. A fixed count (it used to be 1200 for any length) made each part a large
+     * slice of a long file: on a 3 minute stem that is 0.15 s, and a drum hit was drawn from the
+     * start of its slice, up to about a third of a beat before where it really plays.
+     */
+    fun binsFor(frames: Int, sampleRate: Float, minBins: Int = 400, maxBins: Int = 120_000): Int {
+        if (frames <= 0 || sampleRate <= 0f) return minBins
+        val seconds = frames / sampleRate.toDouble()
+        return (seconds * PER_SECOND).toInt().coerceIn(minBins, maxBins).coerceAtMost(frames)
     }
 }

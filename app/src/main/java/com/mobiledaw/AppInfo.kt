@@ -26,6 +26,13 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.11.10", "2026-12-06T01:30:00Z",
+            listOf(
+                "Playlist: audio clips' waveforms now line up with the beat. Long files (like stems exported from FL Studio) used to be drawn from a rough outline, so hits later in the song looked like they started a little before the beat even though they played on time. The sound itself didn't change.",
+                "Playlist: the snap setting now shows its grid. Beat draws a line on every beat and Step a line on every step (beats a bit darker), so you can see where clips will land. When zoomed out too far for steps, it shows beats.",
+            ),
+        ),
+        Release(
             "0.11.9", "2026-12-06T01:00:00Z",
             listOf(
                 "Playlist Cut tool: hold your finger on a clip and a line shows where the cut will land. Slide to move it (it follows the snap grid); the clip is cut when you lift your finger. Slide off the clip or add a second finger to cancel.",
