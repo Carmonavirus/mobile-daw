@@ -273,6 +273,12 @@ Software Foundation; either version 2 of the License, or (at your option) any
 later version.
 ```
 
+## Transfer by QR
+
+- **PeerJS** 1.5.5 (`app/src/main/assets/qr/peerjs.min.js`, used by the phone app and the web app), https://github.com/peers/peerjs, Copyright (c) 2015 Michelle Bu and Eric Zhang, MIT License. Sets up the direct WebRTC link between two devices; the free PeerJS cloud server only introduces them (the project itself never passes through it).
+- The QR code maker (`app/src/main/java/com/mobiledaw/transfer/QrCode.kt`) was written for this app following the QR code standard the way Project Nayuki's QR Code generator (https://www.nayuki.io/page/qr-code-generator-library, MIT License, Copyright (c) Project Nayuki) lays it out.
+- The phone app scans with Google Play services' code scanner (`com.google.android.gms:play-services-code-scanner`), under the Android Software Development Kit License.
+
 ## Web version only
 
 - **Roboto** fonts (`web/app/src/wasmJsMain/resources/fonts`), from https://github.com/googlefonts/roboto-2, Copyright 2011 Google Inc., licensed under the Apache License, Version 2.0. The browser version bundles them because browsers give the app no system font (Android has Roboto built in). Their vertical metrics (ascent/descent) were set to the values of Android's own Roboto so text sits the same as on the phone.

@@ -26,6 +26,14 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.3", "2026-12-06T02:00:00Z",
+            listOf(
+                "Transfer by QR: move a project between your phone and your laptop (or any two devices) in one scan. On the laptop open Projects → Transfer by QR → Receive a project and a QR code appears; on the phone open Projects → Transfer by QR, tap the project and scan the code. The whole project arrives exactly as it is: every sound it uses (imported audio, recordings, kit samples, SoundFonts, SFZ instruments), the mixer, master, effects and all settings. It opens there as a new project, so nothing is overwritten.",
+                "Transfer by QR works the other way too: on the laptop tap a project to show its code, then on the phone choose Receive a project and scan. Phone to phone works with \"Show a code instead\". The project goes straight from device to device over an encrypted link (WebRTC); a free pairing server only introduces the two devices. Both need internet.",
+                "Share on a project now also has Send by QR.",
+            ),
+        ),
+        Release(
             "0.12.2", "2026-12-06T01:35:00Z",
             listOf(
                 "Fixed Play sometimes doing nothing after opening the app (no sound, playhead not moving). The app now repairs the sound output when Play is pressed, retries when Bluetooth or headphones connect, and reopens it if it stops responding.",

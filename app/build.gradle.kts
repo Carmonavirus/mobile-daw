@@ -99,6 +99,8 @@ dependencies {
     implementation(libs.androidx.documentfile)
     // Google sign-in for Drive sync (authorization only: drive.file scope).
     implementation(libs.play.services.auth)
+    // Transfer by QR: Play services' QR scanner (no camera permission needed).
+    implementation(libs.play.services.code.scanner)
     testImplementation(libs.junit)
 }
 

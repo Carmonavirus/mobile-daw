@@ -70,7 +70,7 @@ jobs:
       - name: Smoke test in Chromium (starts, plays sound, saves, survives taps, pinch zoom)
         working-directory: web/app
         run: |
-          npm install --no-save --no-package-lock playwright@1.63.0
+          npm install --no-save --no-package-lock playwright@1.63.0 peer@1.0.2
           npx playwright install --with-deps chromium
           node tests/smoke.mjs build/dist/wasmJs/productionExecutable
           node tests/desktop.mjs build/dist/wasmJs/productionExecutable
@@ -81,6 +81,9 @@ jobs:
       - name: Share and import a project between two friends
         working-directory: web/app
         run: node tests/project-share.mjs build/dist/wasmJs/productionExecutable
+      - name: Transfer a project by QR between a phone and a laptop (local pairing server)
+        working-directory: web/app
+        run: node tests/qr-transfer.mjs build/dist/wasmJs/productionExecutable
       - name: Assemble the site
         run: |
           mkdir -p site

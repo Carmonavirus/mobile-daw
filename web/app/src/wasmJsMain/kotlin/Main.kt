@@ -84,6 +84,30 @@ private external fun registerShareProbe(
     fileBytes: (String) -> Int8Array?,
 )
 
+/** For web/app/tests/qr-transfer.mjs: Transfer by QR, driven like a person would. */
+private external fun registerQrProbe(
+    probe: () -> String,
+    open: () -> Unit,
+    receive: () -> Unit,
+    send: (String) -> Unit,
+    scanned: (String) -> Unit,
+    close: () -> Unit,
+)
+
+private fun qrProbe(): String {
+    val vm = probeVm ?: return "{}"
+    fun q(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+    val st = when (val s = vm.qr) {
+        null -> "\"state\":\"none\""
+        is DawViewModel.QrState.Menu -> "\"state\":\"menu\",\"forCode\":${s.forCode != null}"
+        is DawViewModel.QrState.Showing -> "\"state\":\"showing\",\"link\":${q(s.link)},\"role\":${q(s.role)}"
+        is DawViewModel.QrState.Working -> "\"state\":\"working\",\"title\":${q(s.title)},\"progress\":${s.progress ?: -1f}"
+        is DawViewModel.QrState.Done -> "\"state\":\"done\",\"title\":${q(s.title)},\"text\":${q(s.text)},\"ok\":${s.ok}"
+    }
+    val names = vm.savedProjects().joinToString(",") { q(it) }
+    return "{$st,\"open\":${q(vm.project.name)},\"projects\":[$names],\"canScan\":${vm.qrCanScan}}"
+}
+
 /** For web/app/tests/project-share.mjs: the share sheet's state and the open project's sounds. */
 private fun shareProbe(): String {
     val vm = probeVm ?: return "{}"
@@ -189,6 +213,14 @@ fun main() {
             { bytes -> vm.importProject(com.mobiledaw.web.Picked.add("shared.zip", bytes.toKotlin())) },
             { bytes, name -> vm.importAudioToLane(listOf(com.mobiledaw.web.Picked.add(name, bytes.toKotlin())), 0) },
             { path -> java.io.File(app.filesDir, path).takeIf { it.isFile }?.readBytes()?.toJs() },
+        )
+        registerQrProbe(
+            ::qrProbe,
+            { vm.openQr() },
+            { vm.qrReceive(app) },
+            { name -> vm.qrSend(name, app) },
+            { link -> vm.openQrLink(link) },
+            { vm.closeQr() },
         )
         // PC / laptop: keyboard shortcuts, typing keyboard and mouse extras (see ui/DesktopKeys.kt).
         com.mobiledaw.ui.Wheel.reportsPixels = true

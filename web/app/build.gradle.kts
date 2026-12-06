@@ -22,6 +22,7 @@ val androidOnly = listOf(
     "com/mobiledaw/ui/ResizeCursor.kt",
     "com/mobiledaw/sound/MediaPrep.kt",
     "com/mobiledaw/sound/ReelBrowser.kt",
+    "com/mobiledaw/transfer/QrLink.kt",
 )
 
 kotlin {
