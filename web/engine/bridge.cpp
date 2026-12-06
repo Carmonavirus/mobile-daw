@@ -217,12 +217,14 @@ EXPORT int ne_offlineRender(float* out, int /*len*/, int frames) {
     core().renderMix(out, frames);
     return core().isPlaying() ? 1 : 0;
 }
+EXPORT void ne_offlineDry(int on) { core().setBounceDry(on != 0); }
 EXPORT void ne_offlineEnd() {
     auto& c = core();
     c.setPlaying(false);
     c.panic();
     c.setRenderMask(-1);
     c.setStopAtEnd(false);
+    c.setBounceDry(false);
     c.seek(0);
 }
 EXPORT int ne_mp3Open(int sampleRate, int kbps) {

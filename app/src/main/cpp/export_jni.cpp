@@ -69,6 +69,11 @@ JNIEXPORT jboolean JNICALL Java_com_mobiledaw_audio_NativeEngine_offlineRender(J
     return core.isPlaying() ? JNI_TRUE : JNI_FALSE;
 }
 
+// Dry bounce (see Core::setBounceDry): skips the master effects, volume and clipping.
+JNIEXPORT void JNICALL Java_com_mobiledaw_audio_NativeEngine_offlineDry(JNIEnv*, jobject, jboolean on) {
+    dawSharedEngine().core().setBounceDry(on == JNI_TRUE);
+}
+
 // Back to live playback: stops, silences, and gives the engine back to the output stream.
 JNIEXPORT void JNICALL Java_com_mobiledaw_audio_NativeEngine_offlineEnd(JNIEnv*, jobject) {
     auto& engine = dawSharedEngine();
@@ -77,6 +82,7 @@ JNIEXPORT void JNICALL Java_com_mobiledaw_audio_NativeEngine_offlineEnd(JNIEnv*,
     core.panic();
     core.setRenderMask(-1);
     core.setStopAtEnd(false);
+    core.setBounceDry(false);
     core.seek(0);
     engine.endOffline();
 }

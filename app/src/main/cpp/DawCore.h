@@ -169,6 +169,10 @@ public:
     // When on, playback stops at the end of the sequence instead of looping, and notes that are
     // still sounding ring out naturally (no release/fade), so a bounce keeps its tails.
     void setStopAtEnd(bool on) { stopAtEnd_.store(on); }
+    // When on, the bounce skips the master: no master effects, master volume 1 and no output
+    // clipping (a float WAV keeps peaks above full scale). Used to render one playlist clip to
+    // audio, which then plays back through the master like everything else.
+    void setBounceDry(bool on) { bounceDry_.store(on); }
     int sampleRate() const { return sampleRate_; }
 
     // Marks a channel as an audio-clip lane (see ChannelParams::resumeMidway).
@@ -255,6 +259,7 @@ private:
     std::atomic<int> channelCount_{0};
     std::atomic<int64_t> renderMask_{-1};
     std::atomic<bool> stopAtEnd_{false};
+    std::atomic<bool> bounceDry_{false};
     std::array<ChannelParams, kMaxChannels> params_;
 
     // Sequence handoff: UI publishes into pending_, audio thread adopts it and

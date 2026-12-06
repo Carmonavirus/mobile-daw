@@ -138,6 +138,8 @@ object NativeEngine {
     external fun offlineRender(out: FloatArray, frames: Int): Boolean
     /** Stops, silences and hands the engine back to the live output. */
     external fun offlineEnd()
+    /** On: the next bounces skip the master (effects, volume, clipping); offlineEnd turns it off. */
+    external fun offlineDry(on: Boolean)
 
     /** A stereo CBR MP3 encoder (LAME); 0 if it can't start. Free it with [mp3Finish]. */
     external fun mp3Open(sampleRate: Int, kbps: Int): Long

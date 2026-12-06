@@ -32,6 +32,12 @@ object AppInfo {
             ),
         ),
         Release(
+            "0.12.9", "2026-12-06T14:00:00Z",
+            listOf(
+                "Render as audio clip: tap a pattern clip on the playlist, then Render as audio clip. It becomes an audio clip of exactly how it sounds (channel effects and mixer tracks included), in the same place, on its own new mixer track. Notes that ring past the end are kept when the row has room. Undo brings the pattern clip back.",
+            ),
+        ),
+        Release(
             "0.12.8", "2026-12-06T13:50:00Z",
             listOf(
                 "Mixer: every strip shows its name again (Kick, Snare, 808...). On narrow strips, like the Channels grid on a tablet or PC and on phones, the name now sits on the left of the level meter, so you can see which channels are playing without opening them. Tap the name to open or fold the strip, as before.",
@@ -331,7 +337,7 @@ object AppInfo {
                 "Playlist zoom: pinch the playlist with two fingers, or use the − and + buttons in the bottom-right corner. Zoomed in far enough you see every bar number and the beats.",
                 "Follow: the playlist no longer jumps to the playhead while you're touching, dragging or have a clip open. It waits 4 seconds after you let go. Turn Follow off in the bottom-right corner to stop it paging along at all.",
                 "Play from your spot: tap or drag to a point, press play, then stop, and the playhead goes back to that point instead of the beginning (like FL).",
-                "Pattern clips: tap one for Copy (the same pattern again, right after it), Clone (this clip gets its own copy of the pattern, so you can change it alone) and Split by channel (one pattern per sound, each on its own row). Clone pattern is also in the pattern's menu at the top.",
+                "Pattern clips: tap one for Copy (the same pattern again, right after it), Clone (this clip gets its own copy of the pattern, so you can change it alone) and Split by channel (one pattern per sound, each on its own row). Render as audio clip turns it into an audio clip of how it sounds, in its place. Clone pattern is also in the pattern's menu at the top.",
             ),
         ),
         Release(

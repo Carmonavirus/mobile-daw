@@ -13,7 +13,10 @@ interface AudioSink {
     fun close()
 }
 
-/** Streams a stereo PCM .wav file (16- or 24-bit); the header's sizes are filled in on [close]. */
+/**
+ * Streams a stereo .wav file: 16- or 24-bit PCM, or 32-bit float (keeps peaks above full scale);
+ * the header's sizes are filled in on [close].
+ */
 class WavWriter(private val file: File, private val sampleRate: Int, private val bits: Int) : AudioSink {
     private val out = BufferedOutputStream(FileOutputStream(file), 1 shl 16)
     private val bytesPerSample = bits / 8
@@ -22,7 +25,7 @@ class WavWriter(private val file: File, private val sampleRate: Int, private val
     private var seed = 0x2545F491
 
     init {
-        require(bits == 16 || bits == 24)
+        require(bits == 16 || bits == 24 || bits == 32)
         out.write(header(0))
     }
 
@@ -30,7 +33,7 @@ class WavWriter(private val file: File, private val sampleRate: Int, private val
         val h = java.nio.ByteBuffer.allocate(44).order(java.nio.ByteOrder.LITTLE_ENDIAN)
         h.put("RIFF".toByteArray()).putInt((36 + dataSize).coerceAtMost(0xFFFFFFFFL).toInt())
         h.put("WAVE".toByteArray())
-        h.put("fmt ".toByteArray()).putInt(16).putShort(1).putShort(2).putInt(sampleRate)
+        h.put("fmt ".toByteArray()).putInt(16).putShort(if (bits == 32) 3 else 1).putShort(2).putInt(sampleRate)
         h.putInt(sampleRate * 2 * bytesPerSample).putShort((2 * bytesPerSample).toShort()).putShort(bits.toShort())
         h.put("data".toByteArray()).putInt(dataSize.coerceAtMost(0xFFFFFFFFL).toInt())
         return h.array()
@@ -50,6 +53,14 @@ class WavWriter(private val file: File, private val sampleRate: Int, private val
         if (buf.size < n * bytesPerSample) buf = ByteArray(n * bytesPerSample)
         var o = 0
         for (i in 0 until n) {
+            if (bits == 32) {
+                val v = pcm[i].let { if (it.isFinite()) it else 0f }.toRawBits()
+                buf[o++] = v.toByte()
+                buf[o++] = (v shr 8).toByte()
+                buf[o++] = (v shr 16).toByte()
+                buf[o++] = (v shr 24).toByte()
+                continue
+            }
             val x = pcm[i].coerceIn(-1f, 1f)
             if (bits == 16) {
                 val v = (x * 32767f + dither()).roundToInt().coerceIn(-32768, 32767)

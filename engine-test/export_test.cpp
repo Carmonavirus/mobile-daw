@@ -1,5 +1,5 @@
 // Export test: a bounce stops at the song's end without looping back, lets the last note ring
-// out, renders only the masked channels for stems, and the MP3 encoder writes valid frames.
+// out, renders only the masked channels for stems, can skip the master (dry), and the MP3 encoder writes valid frames.
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -97,6 +97,22 @@ int main() {
         long songFrames = 0;
         auto out = bounce(core, 0, &songFrames);
         check(peak(out, 0, songFrames) == 0.0f, "stem: a muted channel stays silent");
+    }
+    {
+        // Dry bounce (render a clip to audio): the master volume and clipping are skipped, so the
+        // clip plays back at the same level once it goes through the master again.
+        Core wet, dry;
+        setup(wet);
+        setup(dry);
+        wet.setMasterVolume(0.5f);
+        dry.setMasterVolume(0.5f);
+        dry.setBounceDry(true);
+        long a = 0, b = 0;
+        auto w = bounce(wet, 0, &a);
+        auto d = bounce(dry, 0, &b);
+        const float pw = peak(w, 0, a), pd = peak(d, 0, b);
+        std::printf("wet peak %.4f, dry peak %.4f\n", pw, pd);
+        check(pd > 0.05f && std::fabs(pd * 0.5f - pw) < 0.01f, "dry bounce skips the master volume");
     }
     for (int rate : {48000, 44100, 96000}) {
         Mp3Encoder enc(rate, 192);
