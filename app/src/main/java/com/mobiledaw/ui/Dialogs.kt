@@ -134,6 +134,9 @@ fun ProjectsDialog(vm: DawViewModel, onDismiss: () -> Unit) {
                 importer.launch(arrayOf("*/*"))
             }
         }
+        Spacer(Modifier.height(6.dp))
+        // Phone ⇄ laptop in one scan: the project and all its sounds go straight across.
+        TextAction("Transfer by QR", strong = true) { onDismiss(); vm.openQr() }
         Spacer(Modifier.height(4.dp))
         LazyColumn(Modifier.heightIn(max = 280.dp)) {
             items(saved, key = { it }) { item ->
@@ -249,7 +252,16 @@ fun ProjectShareDialog(vm: DawViewModel) {
                 TextAction("Save to Downloads") { vm.saveSharedProject() }
             }
             Spacer(Modifier.height(8.dp))
-            TextAction("Done") { vm.closeProjectShare() }
+            val activity = androidx.compose.ui.platform.LocalContext.current
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Straight to a laptop or another phone: scan the code it shows.
+                TextAction("Send by QR") {
+                    vm.closeProjectShare()
+                    vm.openQr()
+                    vm.qrSend(state.name, activity)
+                }
+                TextAction("Done") { vm.closeProjectShare() }
+            }
         }
     }
 }

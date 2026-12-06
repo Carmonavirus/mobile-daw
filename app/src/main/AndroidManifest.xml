@@ -68,7 +68,18 @@
                 <!-- Chat apps and cloud drives often send a .zip with no type; the app checks the file. -->
                 <data android:mimeType="application/octet-stream" />
             </intent-filter>
+            <!-- Transfer by QR: a Mobile DAW QR code scanned with the phone's own camera app. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="mobiledaw" android:host="qr" />
+            </intent-filter>
         </activity>
+        <!-- Transfer by QR: fetch Play services' scanner screen with the app, not on first use. -->
+        <meta-data
+            android:name="com.google.mlkit.vision.DEPENDENCIES"
+            android:value="barcode_ui" />
         <!-- Shares exported songs, stems and MIDI files from the cache with other apps. -->
         <provider
             android:name="androidx.core.content.FileProvider"

@@ -2872,6 +2872,7 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
      * to the playlist; a .zip is opened as a shared project (or added as a drum kit if it isn't one).
      */
     fun receiveShared(intent: android.content.Intent?) {
+        intent?.data?.toString()?.takeIf { it.startsWith("mobiledaw:") }?.let { openQrLink(it); return }
         val uris = audioImport.urisFrom(intent)
         if (uris.isEmpty()) {
             // A link shared as text, e.g. Instagram → Share → Mobile DAW on a reel.
@@ -3223,6 +3224,245 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
 
     fun closeProjectShare() {
         projectShare = null
+    }
+
+    // ---------------------------------------------------------------- transfer by QR
+
+    /**
+     * Transfer by QR: one device shows a QR code, the other scans it, and the project .zip (the
+     * same one Export project makes, so every sound and setting comes along) goes straight from
+     * one to the other. See transfer/QrLink.kt and assets/qr/qr-transfer.js.
+     */
+    sealed interface QrState {
+        /** Pick a project to send, or Receive. [forCode]: a scanned code waiting for a project. */
+        data class Menu(val showCode: Boolean = false, val forCode: String? = null) : QrState
+        /** This device shows [code] and waits. [role] is what this device does: "send" or "receive". */
+        data class Showing(val code: String, val role: String, val project: String?) : QrState {
+            val link: String get() = com.mobiledaw.transfer.qrLink(code, role)
+        }
+        data class Working(val title: String, val text: String, val progress: Float? = null) : QrState
+        data class Done(val title: String, val text: String, val ok: Boolean) : QrState
+    }
+
+    var qr by mutableStateOf<QrState?>(null)
+        private set
+
+    private var qrIo: com.mobiledaw.transfer.QrLink? = null
+    private var qrRole = "receive"
+    private var qrProject: String? = null
+    private var qrSession = 0
+
+    /** True on the phone: it scans codes. The web app shows them. */
+    val qrCanScan: Boolean get() = qrLinkIo().canScan
+
+    private fun qrLinkIo(): com.mobiledaw.transfer.QrLink =
+        qrIo ?: com.mobiledaw.transfer.QrLink(getApplication()) { json -> onQrEvent(json) }.also { qrIo = it }
+
+    /** The hidden connection for the open QR dialog (a WebView on the phone, nothing on the web). */
+    @androidx.compose.runtime.Composable
+    fun QrEngine() = qrLinkIo().Engine()
+
+    private fun qrDir() = java.io.File(com.mobiledaw.export.ExportStorage.workDir(getApplication()), "qr")
+    private fun qrIncoming() = java.io.File(qrDir(), "incoming.zip")
+
+    fun openQr() {
+        saveNow()
+        qrStop()
+        qr = QrState.Menu()
+    }
+
+    fun setQrShowCode(show: Boolean) {
+        val m = qr as? QrState.Menu ?: return
+        qr = m.copy(showCode = show)
+    }
+
+    /**
+     * Sends a saved project: packs it, then scans the other device's code (phone) or shows a
+     * code for it to scan (web, or "Show a code instead").
+     */
+    fun qrSend(name: String, activity: android.content.Context) {
+        val menu = qr as? QrState.Menu
+        val forCode = menu?.forCode
+        val show = menu?.showCode == true || !qrCanScan
+        val current = isCurrentProject(name)
+        if (current) saveNow()
+        val p = (if (current) project else store.load(name)) ?: run {
+            qr = QrState.Done("Couldn't send", "\"$name\" couldn't be opened.", false)
+            return
+        }
+        val session = ++qrSession
+        qr = QrState.Working("One moment", "Packing \"${p.name}\" and its sounds…")
+        viewModelScope.launch {
+            val packed = withContext(Dispatchers.IO) {
+                runCatching {
+                    val dir = qrDir().apply { deleteRecursively(); mkdirs() }
+                    shareIo.pack(p, java.io.File(dir, com.mobiledaw.model.ProjectShare.fileName(p.name)))
+                }
+            }
+            if (session != qrSession) return@launch
+            val pack = packed.getOrElse {
+                qr = QrState.Done("Couldn't send", "Packing \"${p.name}\" failed: ${it.message ?: "unknown error"}.", false)
+                return@launch
+            }
+            qrRole = "send"
+            qrProject = p.name
+            val start = { code: String? ->
+                qrLinkIo().start(code, "send", pack.file, p.name, pack.sounds, qrIncoming())
+                qr = if (code == null) QrState.Working("One moment", "Making a QR code…")
+                else QrState.Working("Connecting", "Linking up with the other device…")
+            }
+            when {
+                forCode != null -> start(forCode)
+                show -> start(null)
+                else -> qrScanThen(activity, "send") { code -> start(code) }
+            }
+        }
+    }
+
+    /** Receives a project: scans the sender's code (phone) or shows a code (web). */
+    fun qrReceive(activity: android.content.Context) {
+        val show = (qr as? QrState.Menu)?.showCode == true || !qrCanScan
+        qrRole = "receive"
+        qrProject = null
+        ++qrSession
+        val start = { code: String? ->
+            qrLinkIo().start(code, "receive", null, "", 0, qrIncoming())
+            qr = if (code == null) QrState.Working("One moment", "Making a QR code…")
+            else QrState.Working("Connecting", "Linking up with the other device…")
+        }
+        if (show) start(null) else qrScanThen(activity, "receive") { code -> start(code) }
+    }
+
+    private fun qrScanThen(activity: android.content.Context, role: String, go: (String) -> Unit) {
+        val session = qrSession
+        qrLinkIo().scan(activity) { result ->
+            if (session != qrSession) return@scan
+            result.fold(
+                { text ->
+                    when (val link = text?.let { com.mobiledaw.transfer.parseQrLink(it) }) {
+                        null -> qr = if (text == null) QrState.Menu() else QrState.Done(
+                            "Not a Mobile DAW code",
+                            "That QR code isn't from Mobile DAW. On the other device open Projects → Transfer by QR to get one.",
+                            false,
+                        )
+                        else -> {
+                            val (code, theirRole) = link
+                            if (theirRole == role) {
+                                qr = QrState.Done(
+                                    "Both devices want to ${if (role == "send") "send" else "receive"}",
+                                    if (role == "send") "That code is for sending a project from the other device. On it, choose Receive a project instead, then scan again."
+                                    else "That code is waiting for a project, so pick the project to send on this device instead.",
+                                    false,
+                                )
+                            } else go(code)
+                        }
+                    }
+                },
+                {
+                    qr = QrState.Done(
+                        "Couldn't open the scanner",
+                        "The QR scanner needs Google Play services (${it.message ?: "not available"}). " +
+                            "You can scan the code with your camera app instead, or choose Show a code instead.",
+                        false,
+                    )
+                },
+            )
+        }
+    }
+
+    /** A Mobile DAW code scanned with the phone's own camera app (mobiledaw://qr/...). */
+    fun openQrLink(text: String) {
+        val (code, theirRole) = com.mobiledaw.transfer.parseQrLink(text) ?: return
+        saveNow()
+        qrStop()
+        if (theirRole == "send") {
+            qr = QrState.Menu()
+            qrRole = "receive"
+            qrProject = null
+            ++qrSession
+            qrLinkIo().start(code, "receive", null, "", 0, qrIncoming())
+            qr = QrState.Working("Connecting", "Linking up with the other device…")
+        } else {
+            // The other device waits for a project: pick which one.
+            qr = QrState.Menu(forCode = code)
+        }
+    }
+
+    private fun onQrEvent(json: String) {
+        val m = runCatching { kotlinx.serialization.json.Json.parseToJsonElement(json) as kotlinx.serialization.json.JsonObject }.getOrNull() ?: return
+        fun str(k: String) = (m[k] as? kotlinx.serialization.json.JsonPrimitive)?.content ?: ""
+        fun num(k: String) = str(k).toDoubleOrNull() ?: 0.0
+        if (qr == null) return
+        val sending = qrRole == "send"
+        val name = qrProject ?: "the project"
+        when (str("t")) {
+            "code" -> qr = QrState.Showing(str("code"), qrRole, qrProject)
+            "connecting" -> qr = QrState.Working("Connecting", "Found the other device, linking up…")
+            "connected" -> qr = if (sending) QrState.Working("Sending \"$name\"", "Connected. Sending the project and its sounds…", 0f)
+            else QrState.Working("Connected", "Waiting for the project…")
+            "incoming" -> {
+                qrProject = str("name")
+                val sounds = num("sounds").toInt()
+                qr = QrState.Working(
+                    "Receiving \"${str("name")}\"",
+                    "${mb(num("size"))} with ${if (sounds == 1) "1 sound" else "$sounds sounds"}. Keep both screens on.",
+                    0f,
+                )
+            }
+            "progress" -> {
+                val total = num("total")
+                val w = qr as? QrState.Working ?: return
+                qr = w.copy(progress = if (total > 0) (num("done") / total).toFloat() else null)
+            }
+            "sent" -> qr = QrState.Working("Sent", "Waiting for the other device to open it…", 1f)
+            "received" -> qr = QrState.Working("Opening", "All there. Opening the project…", 1f)
+            "file" -> qrImport()
+            "saved" -> qr = if (str("ok") == "true") QrState.Done("Project sent", str("text").ifEmpty { "\"$name\" arrived on the other device." }, true)
+            else QrState.Done("Couldn't open it there", str("text").ifEmpty { "The other device couldn't open the project." }, false)
+            "failed" -> qr = QrState.Done("Transfer stopped", str("text"), false)
+        }
+    }
+
+    private fun mb(bytes: Double): String {
+        val tenths = (bytes * 10 / (1024 * 1024)).toLong().coerceAtLeast(1)
+        return "${tenths / 10}.${tenths % 10} MB"
+    }
+
+    private fun qrImport() {
+        val file = qrIncoming()
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) { runCatching { file.inputStream().use { shareIo.import(it) } } }
+            runCatching { file.delete() }
+            val imported = result.getOrNull()
+            if (imported != null) {
+                closeChordGen(keep = true)
+                clearPianoHistory()
+                showProject(imported.project)
+                val sounds = when (imported.sounds) {
+                    0 -> ""
+                    1 -> " with its sound"
+                    else -> " with its ${imported.sounds} sounds"
+                }
+                qr = QrState.Done("Project received", "\"${imported.project.name}\" was added to your projects$sounds and is open now.", true)
+                qrIo?.reply(true, "\"${imported.project.name}\" arrived$sounds and is open on the other device.")
+            } else {
+                val why = result.exceptionOrNull()?.message?.takeIf { it.startsWith("This project") } ?: "The project that arrived couldn't be read."
+                qr = QrState.Done("Couldn't open it", why, false)
+                qrIo?.reply(false, why)
+            }
+        }
+    }
+
+    private fun qrStop() {
+        ++qrSession
+        qrIo?.stop()
+    }
+
+    fun closeQr() {
+        qrStop()
+        qr = null
+        val dir = qrDir()
+        viewModelScope.launch(Dispatchers.IO) { runCatching { dir.deleteRecursively() } }
     }
 
     // ---------------------------------------------------------------- mixer tracks & effects
