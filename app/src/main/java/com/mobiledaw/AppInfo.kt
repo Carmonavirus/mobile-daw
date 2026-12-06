@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.8", "2026-12-06T14:10:00Z",
+            listOf(
+                "Piano roll works like FL Studio's last note: click, move or resize a note and the next note you draw gets the same length and velocity. The length shows as \"Note\" next to Grid; picking a grid goes back to one grid step.",
+            ),
+        ),
+        Release(
             "0.12.7", "2026-12-06T13:45:00Z",
             listOf(
                 "New Reverb plugin, built like a studio reverb: Pre-delay, Size, Decay (0.2 to 20 s, a real RT60), Diffusion, Damping (highs fade faster), Bass decay (lows ring longer or shorter), Early reflections, Movement (stops metallic ringing), Low cut and High cut on the reverb only, Width up to 150% and Mix. Presets: Room, Vocal plate, Hall, Drum room, Big ambient, Mix glue.",
