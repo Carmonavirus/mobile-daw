@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.6", "2026-12-06T13:20:00Z",
+            listOf(
+                "Song mode now ends at the last clip you can hear. Clips on muted rows (or muted clips) after that point no longer make the song keep playing silence, and exports stop there too. The playlist still shows them.",
+            ),
+        ),
+        Release(
             "0.12.5", "2026-12-06T12:40:00Z",
             listOf(
                 "Tap tempo: tap the BPM at the top, then tap the TAP button along to the beat. From the second tap the project's tempo follows your tapping (averaged over the last few taps, rounded to a whole BPM, 40 to 240). Stop for 2 seconds and the next tap starts a fresh count.",
