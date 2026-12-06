@@ -32,6 +32,12 @@ object AppInfo {
             ),
         ),
         Release(
+            "0.12.10", "2026-12-06T14:05:00Z",
+            listOf(
+                "Piano roll works like FL Studio's last note: click, move or resize a note and the next note you draw gets the same length and velocity. The length shows as \"Note\" next to Grid; picking a grid goes back to one grid step.",
+            ),
+        ),
+        Release(
             "0.12.9", "2026-12-06T14:00:00Z",
             listOf(
                 "Render as audio clip: tap a pattern clip on the playlist, then Render as audio clip. It becomes an audio clip of exactly how it sounds (channel effects and mixer tracks included), in the same place, on its own new mixer track. Notes that ring past the end are kept when the row has room. Undo brings the pattern clip back.",
