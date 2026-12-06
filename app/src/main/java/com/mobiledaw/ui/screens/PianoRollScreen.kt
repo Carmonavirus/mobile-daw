@@ -224,16 +224,34 @@ private fun GridDropdown(vm: DawViewModel) {
             Spacer(Modifier.width(6.dp))
             Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = DawColors.Ink)
             Text(" ▾", fontSize = 12.sp, color = DawColors.Muted)
+            // FL-style: after clicking/resizing a note, new notes copy its length. Shown when it differs.
+            val noteLen = vm.lastNoteLength
+            if (noteLen != null && noteLen != vm.drawLength) {
+                Spacer(Modifier.width(8.dp))
+                Text("Note", fontSize = 11.sp, letterSpacing = 1.sp, color = DawColors.Muted)
+                Spacer(Modifier.width(4.dp))
+                Text(lengthLabel(noteLen), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = DawColors.Accent)
+            }
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             options.forEach { (ticks, name) ->
                 DropdownMenuItem(
                     text = { Text(name, color = if (ticks == vm.drawLength) DawColors.Accent else DawColors.Ink) },
-                    onClick = { vm.drawLength = ticks; open = false },
+                    onClick = { vm.chooseGrid(ticks); open = false },
                 )
             }
         }
     }
+}
+
+/** A note length as a fraction of a bar, e.g. 72 ticks = "3/16". */
+internal fun lengthLabel(ticks: Int): String {
+    var num = ticks
+    var den = TICKS_PER_BAR
+    fun gcd(a: Int, b: Int): Int = if (b == 0) a else gcd(b, a % b)
+    val d = gcd(num, den).coerceAtLeast(1)
+    num /= d; den /= d
+    return if (den == 1) "$num bar" + (if (num == 1) "" else "s") else "$num/$den"
 }
 
 private enum class DragMode { NONE, PAN, MOVE, RESIZE }
@@ -475,7 +493,7 @@ private fun PianoRollCanvas(vm: DawViewModel, modifier: Modifier) {
                                 val pitch = pitchAt(down.position.y)
                                 if (tick < 0 || tick >= len || pitch !in LOWEST_PITCH..HIGHEST_PITCH) return@awaitEachGesture
                                 val start = (floor(tick / g).toInt()) * g
-                                val note = Note(start, g.coerceAtMost(len - start), pitch)
+                                val note = vm.newNote(start, pitch, len)
                                 vm.pianoSelection = emptySet()
                                 vm.addNote(chId, note)
                                 base = list0 + note
@@ -488,6 +506,7 @@ private fun PianoRollCanvas(vm: DawViewModel, modifier: Modifier) {
                                 resize = noteX(n.start + n.length) - down.position.x < edgeGrab * 0.6f
                                 group = if (n in selection) list0.indices.filter { list0[it] in selection }.toSet() else setOf(hitIndex)
                                 if (n !in selection) vm.pianoSelection = emptySet()
+                                vm.rememberNote(n)  // FL-style: the next new note copies this one
                                 vm.beginNoteGesture()
                                 vm.editPreview(channelState.value, n.pitch)
                             }
@@ -531,6 +550,7 @@ private fun PianoRollCanvas(vm: DawViewModel, modifier: Modifier) {
                             } finally {
                                 mouseDragging = false
                             }
+                            if (resize) result.getOrNull(anchorIndex)?.let { vm.rememberNote(it) }
                             if (group.size > 1) vm.pianoSelection = group.map { result[it] }.toSet()
                             return@awaitEachGesture
                         }
@@ -550,7 +570,10 @@ private fun PianoRollCanvas(vm: DawViewModel, modifier: Modifier) {
                         var zooming = false
                         var lastApplied = original
                         // A whole move/resize drag is one undo step.
-                        if (original != null) vm.beginNoteGesture()
+                        if (original != null) {
+                            vm.beginNoteGesture()
+                            vm.rememberNote(original)  // FL-style: the next new note copies this one
+                        }
                         while (true) {
                             val event = awaitPointerEvent()
                             val pressed = event.changes.filter { it.pressed }
@@ -618,6 +641,7 @@ private fun PianoRollCanvas(vm: DawViewModel, modifier: Modifier) {
                                 DragMode.NONE -> Unit
                             }
                         }
+                        if (mode == DragMode.RESIZE && dragging) lastApplied?.let { vm.rememberNote(it) }
                         if (!dragging && !pinched) {
                             // Tap: delete a note, or draw a new one.
                             if (original != null) {
@@ -628,8 +652,7 @@ private fun PianoRollCanvas(vm: DawViewModel, modifier: Modifier) {
                                 if (tick >= 0 && tick < lengthState.value && pitch in LOWEST_PITCH..HIGHEST_PITCH) {
                                     val g = drawLengthState.value
                                     val start = (floor(tick / g).toInt()) * g
-                                    val length = drawLengthState.value.coerceAtMost(lengthState.value - start)
-                                    vm.addNote(channelState.value.id, Note(start, length, pitch))
+                                    vm.addNote(channelState.value.id, vm.newNote(start, pitch, lengthState.value))
                                 }
                             }
                         }
@@ -735,7 +758,7 @@ private fun PianoRollCanvas(vm: DawViewModel, modifier: Modifier) {
                 val g = vm.drawLength
                 if (tick >= 0 && tick < len && pitch in LOWEST_PITCH..HIGHEST_PITCH) {
                     val start = floor(tick / g).toInt() * g
-                    val w = (minOf(g, len - start) * pxPerTick - 2f).coerceAtLeast(4f)
+                    val w = (minOf(vm.newNoteLength, len - start) * pxPerTick - 2f).coerceAtLeast(4f)
                     drawRect(DawColors.Note.copy(alpha = 0.05f), Offset(gutter, noteY(pitch)), Size(size.width - gutter, rowH))
                     drawRoundRect(DawColors.Note.copy(alpha = 0.22f), Offset(noteX(start), noteY(pitch) + (rowH - barH) / 2f), Size(w, barH), CornerRadius(barH / 2f))
                 }

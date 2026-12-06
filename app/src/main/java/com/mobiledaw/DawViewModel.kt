@@ -387,8 +387,37 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
     var selectedChannelId by mutableLongStateOf(project.channels.firstOrNull()?.id ?: 0L)
         private set
 
-    /** Piano roll grid in ticks: the lines drawn, where notes snap, and the length of new notes. */
+    /** Piano roll grid in ticks: the lines drawn and where notes snap. New notes use [newNoteLength]. */
     var drawLength by mutableStateOf(TICKS_PER_STEP * 2)
+
+    /**
+     * FL Studio-style "last note": clicking, moving or resizing a note in the piano roll makes it
+     * the template, so the next new note gets its length and velocity. Null length = one grid step.
+     * Kept for this session only; picking a grid in the dropdown goes back to the grid length.
+     */
+    var lastNoteLength by mutableStateOf<Int?>(null)
+        private set
+    var lastNoteVelocity by mutableIntStateOf(100)
+        private set
+
+    fun rememberNote(note: Note) {
+        lastNoteLength = note.length.coerceAtLeast(1)
+        lastNoteVelocity = note.velocity
+    }
+
+    /** Chooses a grid from the dropdown; new notes go back to one grid step long. */
+    fun chooseGrid(ticks: Int) {
+        drawLength = ticks
+        lastNoteLength = null
+        lastNoteVelocity = 100
+    }
+
+    /** Length for a new note: the last clicked/resized note's, else one grid step. */
+    val newNoteLength: Int get() = lastNoteLength ?: drawLength
+
+    /** A new piano-roll note at [start], shaped like the last note (length clipped to the pattern). */
+    fun newNote(start: Int, pitch: Int, patternLength: Int): Note =
+        Note(start, newNoteLength.coerceAtMost(patternLength - start).coerceAtLeast(1), pitch, lastNoteVelocity)
 
     // Live engine readings, refreshed ~30 times a second.
     var positionTicks by mutableLongStateOf(0L)
