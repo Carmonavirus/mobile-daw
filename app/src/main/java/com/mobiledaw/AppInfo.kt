@@ -26,9 +26,15 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
-            "0.12.8", "2026-12-06T14:10:00Z",
+            "0.12.9", "2026-12-06T14:10:00Z",
             listOf(
                 "Piano roll works like FL Studio's last note: click, move or resize a note and the next note you draw gets the same length and velocity. The length shows as \"Note\" next to Grid; picking a grid goes back to one grid step.",
+            ),
+        ),
+        Release(
+            "0.12.8", "2026-12-06T13:50:00Z",
+            listOf(
+                "Mixer: every strip shows its name again (Kick, Snare, 808...). On narrow strips, like the Channels grid on a tablet or PC and on phones, the name now sits on the left of the level meter, so you can see which channels are playing without opening them. Tap the name to open or fold the strip, as before.",
             ),
         ),
         Release(
