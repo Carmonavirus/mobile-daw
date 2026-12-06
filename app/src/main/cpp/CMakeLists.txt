@@ -40,6 +40,8 @@ add_library(mobiledaw SHARED
         fx/SoftClipper.cpp
         fx/KeyDetector.cpp
         fx/NoteDetect.cpp
+        fx/Delay.cpp
+        fx/Reverb.cpp
         wavesynth/WaveSynth.cpp
         wavesynth/Wavetables.cpp
         AudioEngine.cpp

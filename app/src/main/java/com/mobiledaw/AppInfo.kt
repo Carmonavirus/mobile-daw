@@ -26,6 +26,15 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.6", "2026-12-06T13:45:00Z",
+            listOf(
+                "New Reverb plugin, built like a studio reverb: Pre-delay, Size, Decay (0.2 to 20 s, a real RT60), Diffusion, Damping (highs fade faster), Bass decay (lows ring longer or shorter), Early reflections, Movement (stops metallic ringing), Low cut and High cut on the reverb only, Width up to 150% and Mix. Presets: Room, Vocal plate, Hall, Drum room, Big ambient, Mix glue.",
+                "New Delay plugin, a tape-style echo: Time synced to the song tempo (1/32 to 1 bar, straight, dotted or triplet) or free in ms, Offset for the right side, Feedback (never runs away), Low cut and High cut on every repeat so the trail darkens like tape, Drive, Wow, Ducking (echoes dip while you sing and bloom in the gaps), Stereo / Ping-pong / Mono, Width and Mix. Presets: 1/8 dotted, Slapback, Ping-pong, Vocal throw, Dub echo, Wide double.",
+                "Both go on the master, any mixer track or any channel: tap + Add effect on a mixer strip. Changing the time or size while playing never clicks.",
+                "Exports keep the whole reverb and delay tail at the end of the song.",
+            ),
+        ),
+        Release(
             "0.12.5", "2026-12-06T12:40:00Z",
             listOf(
                 "Tap tempo: tap the BPM at the top, then tap the TAP button along to the beat. From the second tap the project's tempo follows your tapping (averaged over the last few taps, rounded to a whole BPM, 40 to 240). Stop for 2 seconds and the next tap starts a fresh count.",
