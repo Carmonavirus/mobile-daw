@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.11", "2026-12-06T14:20:00Z",
+            listOf(
+                "Piano roll: tap the bar numbers along the top to pick where the song starts playing, like on the playlist. A blue marker shows the spot, Play starts there and Pause/Stop come back to it. Drag along the bar numbers to move it, tap bar 1 to go back to the beginning.",
+            ),
+        ),
+        Release(
             "0.12.8", "2026-12-06T13:50:00Z",
             listOf(
                 "Mixer: every strip shows its name again (Kick, Snare, 808...). On narrow strips, like the Channels grid on a tablet or PC and on phones, the name now sits on the left of the level meter, so you can see which channels are playing without opening them. Tap the name to open or fold the strip, as before.",
