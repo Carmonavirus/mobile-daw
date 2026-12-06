@@ -2758,6 +2758,111 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         undoLabel = "Split ${source.name} into ${channels.size}"
     }
 
+    /** True while a pattern clip is being rendered to audio. */
+    var clipRendering by mutableStateOf(false)
+        private set
+
+    /**
+     * Render as audio clip, like FL: bounces the pattern clip at [index] (as it sounds in the song,
+     * through its channels' effects and mixer tracks, not the master) to a WAV and puts an audio
+     * clip in its place, on its own new mixer track. Notes that ring past the clip's end are kept
+     * when the row has room after it (the rest stays in the file: drag the handle to show it).
+     * Can be undone.
+     */
+    fun renderClipToAudio(index: Int) {
+        if (exporting || clipRendering) return
+        val p = project
+        val clip = p.clips.getOrNull(index) ?: return
+        val pattern = p.pattern(clip.patternId) ?: return
+        if (channelsIn(pattern).isEmpty()) {
+            showAddedNotice("${pattern.name} has no notes to render.", ok = false)
+            return
+        }
+        if (takeState != TakeState.IDLE) stopTake()
+        applyPlaying(false)
+        val compiled = com.mobiledaw.export.ClipBounce.compile(p, clip)
+        val rel = com.mobiledaw.export.ClipBounce.freePath(com.mobiledaw.model.AudioImport.DIR, "${pattern.name} audio") { kits.file(it).exists() }
+        val file = kits.file(rel)
+        exporting = true
+        clipRendering = true
+        showAddedNotice("Rendering ${pattern.name} to audio…", ok = true, durationMs = 60_000)
+        viewModelScope.launch {
+            var result: com.mobiledaw.export.ClipBounce.Result? = null
+            try {
+                result = withContext(Dispatchers.Default) {
+                    file.parentFile?.mkdirs()
+                    val rate = NativeEngine.offlineBegin()
+                    try {
+                        var last = System.nanoTime()
+                        com.mobiledaw.export.ClipBounce.render(compiled, p.bpm, rate, file) {
+                            // Gives the UI a moment every ~30 ms (the browser renders on its only thread).
+                            if (System.nanoTime() - last > 30_000_000L) {
+                                delay(1)
+                                last = System.nanoTime()
+                            }
+                        }
+                    } finally {
+                        NativeEngine.offlineEnd()
+                    }
+                }
+            } catch (e: Exception) {
+                file.delete()
+                showAddedNotice("Couldn't render ${pattern.name}: ${e.message ?: e.javaClass.simpleName}", ok = false)
+            } finally {
+                exporting = false
+                clipRendering = false
+                if (visible) NativeEngine.start()
+            }
+            val r = result
+            if (r != null) placeRenderedClip(clip, pattern, rel, r)
+            syncEngine()
+        }
+    }
+
+    private fun placeRenderedClip(clip: Clip, pattern: Pattern, path: String, r: com.mobiledaw.export.ClipBounce.Result) {
+        val now = project
+        val at = now.clips.indexOf(clip)
+        if (r.peak < 1e-4f) {
+            kits.file(path).delete()
+            showAddedNotice("${pattern.name} renders as silence (are its channels muted?), so nothing was changed.", ok = false, durationMs = 4000)
+            return
+        }
+        if (at < 0) {
+            kits.file(path).delete()
+            showAddedNotice("The clip changed while rendering, so nothing was replaced. Try again.", ok = false)
+            return
+        }
+        val before = now
+        val rest = now.copy(clips = now.clips.filterIndexed { i, _ -> i != at })
+        // Keep the tail where the row is free after the clip.
+        val ticksPerSecond = now.bpm / 60f * TICKS_PER_BEAT
+        val nextStart = (rest.clips.filter { it.lane == clip.lane && it.startTick >= clip.startTick }.map { it.startTick } +
+            rest.audioClips.filter { it.lane == clip.lane && it.startTick >= clip.startTick }.map { it.startTick }).minOrNull()
+        val roomSeconds = nextStart?.let { (it - clip.startTick) / ticksPerSecond } ?: Float.MAX_VALUE
+        val seconds = minOf(r.fileSeconds, maxOf(r.clipSeconds, roomSeconds))
+        val full = now.mixerTracks.size >= MAX_MIXER_TRACKS
+        val trackId = if (full) null else now.nextMixerTrackId()
+        val name = pattern.name.take(40)
+        update {
+            rest.copy(
+                mixerTracks = if (trackId != null) rest.mixerTracks + MixerTrack(trackId, name.take(24)) else rest.mixerTracks,
+                audioClips = rest.audioClips + AudioClip(
+                    rest.nextId(), clip.lane, clip.startTick, path, seconds, name, trackId,
+                    fileSeconds = r.fileSeconds, muted = clip.muted,
+                ),
+            )
+        }
+        sentEffects.clear()
+        sentSlots.clear()
+        undoSnapshot = before
+        undoLabel = "Rendered ${pattern.name} to audio"
+        showAddedNotice(
+            if (full) "Rendered ${pattern.name} to audio. The mixer is full, so it plays through the recordings track."
+            else "Rendered ${pattern.name} to audio on its own mixer track.",
+            ok = true,
+        )
+    }
+
     /** First row from [from] down that has nothing between the two ticks (may be past the last row). */
     private fun freeLane(p: Project, from: Int, startTick: Int, endTick: Int): Int {
         var lane = from.coerceAtLeast(0)
