@@ -113,6 +113,19 @@ object AudioDevices {
         }
     }
 
+    /** What a speaker with no name is called here. */
+    val builtInSpeakerName: String get() = "Phone speaker"
+
+    /**
+     * The output the sound goes to, for Settings → Audio sync: the Output picked in Settings →
+     * Audio devices ([chosenKey]) while it is connected (the engine is moved onto it), else the
+     * device the engine's stream reports, else Android's usual routing guess.
+     */
+    fun current(context: Context, chosenKey: String?, engineDeviceId: Int): OutputDevice {
+        val chosen = chosenKey?.let { find(manager(context), AudioManager.GET_DEVICES_OUTPUTS, OUTPUT_TYPES, it) }
+        return OutputDevices.describe(context, chosen?.id ?: engineDeviceId)
+    }
+
     private fun manager(context: Context) = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
     private fun find(am: AudioManager, flags: Int, types: Set<Int>, key: String): AudioDeviceInfo? =

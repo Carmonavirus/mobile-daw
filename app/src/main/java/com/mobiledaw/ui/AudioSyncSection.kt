@@ -30,7 +30,7 @@ import kotlin.math.roundToInt
 
 /**
  * Settings → Audio sync: delays the playhead, step lights and meters so they match what you hear
- * (Bluetooth earbuds lag the screen). Auto follows the delay the phone reports; the slider
+ * (Bluetooth earbuds lag the screen). Auto follows the delay the device reports; the slider
  * fine-tunes it. Both are remembered for each output (speaker, wired, each pair of earbuds).
  */
 @Composable
@@ -40,7 +40,7 @@ fun AudioSyncSection(vm: DawViewModel) {
     Text(device.label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = DawColors.Ink)
     val measured = vm.measuredLatencyMs
     Text(
-        if (measured != null) "Measured delay: $measured ms" else "The phone hasn't reported a delay for this output yet.",
+        if (measured != null) "Measured delay: $measured ms" else "No delay reported for this output yet, so a typical one is used.",
         fontSize = 12.sp,
         color = DawColors.Muted,
     )
