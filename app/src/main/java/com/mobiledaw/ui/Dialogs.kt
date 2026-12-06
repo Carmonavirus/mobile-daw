@@ -30,6 +30,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -40,7 +47,7 @@ import com.mobiledaw.model.NOTE_NAMES
 import com.mobiledaw.ui.theme.DawColors
 
 @Composable
-private fun DawDialog(onDismiss: () -> Unit, title: String, content: @Composable () -> Unit) {
+internal fun DawDialog(onDismiss: () -> Unit, title: String, content: @Composable () -> Unit) {
     Dialog(onDismissRequest = onDismiss) {
         Column(
             Modifier
@@ -52,6 +59,30 @@ private fun DawDialog(onDismiss: () -> Unit, title: String, content: @Composable
             Text(title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = DawColors.Ink)
             Spacer(Modifier.height(14.dp))
             content()
+        }
+    }
+}
+
+@Composable
+fun RenameChannelDialog(vm: DawViewModel, channelId: Long, onDismiss: () -> Unit) {
+    val channel = vm.project.channels.firstOrNull { it.id == channelId } ?: return
+    var name by remember { mutableStateOf(channel.name) }
+    DawDialog(onDismiss, "Rename channel") {
+        OutlinedTextField(
+            value = name,
+            onValueChange = { name = it },
+            singleLine = true,
+            label = { Text("Name") },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextAction("Cancel", onClick = onDismiss)
+            TextAction("Rename", strong = true) {
+                val clean = name.trim()
+                if (clean.isNotEmpty()) vm.updateChannel(channelId) { it.copy(name = clean) }
+                onDismiss()
+            }
         }
     }
 }
@@ -73,7 +104,18 @@ fun TextAction(label: String, modifier: Modifier = Modifier, strong: Boolean = f
 @Composable
 fun ProjectsDialog(vm: DawViewModel, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf(vm.project.name) }
-    val saved = remember { vm.savedProjects() }
+    // Re-read when a Google Drive sync brings projects from another device.
+    var saved by remember(vm.cloud.revision) { mutableStateOf(vm.savedProjects()) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { vm.cloud.syncSoon(0) }
+    var confirmDelete by remember { mutableStateOf<String?>(null) }
+    val importer = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            vm.importProject(uri)
+            onDismiss()
+        }
+    }
     DawDialog(onDismiss, "Projects") {
         OutlinedTextField(
             value = name,
@@ -86,26 +128,218 @@ fun ProjectsDialog(vm: DawViewModel, onDismiss: () -> Unit) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextAction("Rename") { vm.renameProject(name); onDismiss() }
             TextAction("New project", strong = true) { vm.newProject(); onDismiss() }
+            TextAction("Export audio") { onDismiss(); vm.openExport() }
         }
         Spacer(Modifier.height(16.dp))
-        Text("OPEN", fontSize = 11.sp, letterSpacing = 2.sp, color = DawColors.Muted)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("OPEN", fontSize = 11.sp, letterSpacing = 2.sp, color = DawColors.Muted, modifier = Modifier.weight(1f))
+            TextAction("Export project") { vm.shareProject(vm.project.name); onDismiss() }
+            Spacer(Modifier.size(6.dp))
+            TextAction("Import project") {
+                // Any file: chat apps and cloud drives often hand a .zip over without a zip type,
+                // and the import checks the file itself.
+                importer.launch(arrayOf("*/*"))
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        // Phone ⇄ laptop in one scan: the project and all its sounds go straight across.
+        TextAction("Transfer by QR", strong = true) { onDismiss(); vm.openQr() }
+        Spacer(Modifier.height(4.dp))
         LazyColumn(Modifier.heightIn(max = 280.dp)) {
-            items(saved) { item ->
-                val current = item == vm.project.name
+            items(saved, key = { it }) { item ->
+                val current = vm.isCurrentProject(item)
                 Row(
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
                         .clickable { vm.openProject(item); onDismiss() }
-                        .padding(vertical = 12.dp, horizontal = 4.dp),
+                        .padding(start = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(Modifier.size(6.dp).clip(CircleShape).background(if (current) DawColors.Ink else DawColors.Line))
                     Spacer(Modifier.size(10.dp))
-                    Text(item, fontSize = 15.sp, color = DawColors.Ink)
+                    Text(
+                        item,
+                        fontSize = 15.sp,
+                        color = DawColors.Ink,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(vertical = 12.dp),
+                    )
+                    Box(
+                        Modifier
+                            .clip(CircleShape)
+                            .clickable { vm.shareProject(item); onDismiss() }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("Share", fontSize = 13.sp, color = DawColors.Ink, fontWeight = FontWeight.Medium)
+                    }
+                    Box(
+                        Modifier
+                            .clip(CircleShape)
+                            .clickable { confirmDelete = item }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("Delete", fontSize = 13.sp, color = DawColors.Mute, fontWeight = FontWeight.Medium)
+                    }
                 }
             }
         }
+    }
+    confirmDelete?.let { target ->
+        val current = vm.isCurrentProject(target)
+        DawDialog({ confirmDelete = null }, "Delete \"$target\"?") {
+            Text(
+                "This project will be gone for good. Your recordings and drum kits stay in the library." +
+                    if (current) " It's the one that's open now, so ${if (saved.size > 1) "your most recent other project opens" else "a new empty project opens"} instead." else "",
+                fontSize = 14.sp,
+                color = DawColors.InkSoft,
+            )
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextAction("Cancel") { confirmDelete = null }
+                DangerAction("Delete") {
+                    vm.deleteProject(target)
+                    confirmDelete = null
+                    saved = vm.savedProjects()
+                    name = vm.project.name
+                }
+            }
+        }
+    }
+}
+
+/**
+ * "Share project" and "Import project" progress and results: packing a project with its sounds
+ * into one .zip to send to a friend, and opening one a friend sent.
+ */
+@Composable
+fun ProjectShareDialog(vm: DawViewModel) {
+    val state = vm.projectShare ?: return
+    when (state) {
+        is DawViewModel.ProjectShareState.Busy -> DawDialog({}, "One moment") {
+            Text(state.text, fontSize = 14.sp, color = DawColors.InkSoft)
+        }
+        is DawViewModel.ProjectShareState.Done -> DawDialog(vm::closeProjectShare, state.title) {
+            Text(state.text, fontSize = 14.sp, color = DawColors.InkSoft)
+            Spacer(Modifier.height(16.dp))
+            TextAction("OK", strong = true) { vm.closeProjectShare() }
+        }
+        is DawViewModel.ProjectShareState.Ready -> DawDialog(vm::closeProjectShare, "Share \"${state.name}\"") {
+            val tenthsMb = (state.file.length() * 10 / (1024 * 1024)).coerceAtLeast(1)
+            val sounds = when (state.sounds) {
+                0 -> "It uses no sound files"
+                1 -> "It's packed with its 1 sound"
+                else -> "It's packed with its ${state.sounds} sounds"
+            }
+            Text(
+                "$sounds, one .zip of ${tenthsMb / 10}.${tenthsMb % 10} MB. Send it to a friend: in Mobile DAW " +
+                    "(phone or web) they tap Projects → Import project, or share the file to the app. " +
+                    "It opens as a new project, so nothing of theirs is replaced.",
+                fontSize = 14.sp,
+                color = DawColors.InkSoft,
+            )
+            if (state.missing > 0) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "${state.missing} sound${if (state.missing == 1) " isn't" else "s aren't"} on this device any more, so ${if (state.missing == 1) "it was" else "they were"} left out.",
+                    fontSize = 13.sp,
+                    color = DawColors.Mute,
+                )
+            }
+            state.savedTo?.let {
+                Spacer(Modifier.height(8.dp))
+                Text(if (it.isEmpty()) "Couldn't save it to Downloads." else "Saved to $it.", fontSize = 13.sp, color = DawColors.Ink)
+            }
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextAction("Share", strong = true) { vm.sendSharedProject() }
+                TextAction("Save to Downloads") { vm.saveSharedProject() }
+            }
+            Spacer(Modifier.height(8.dp))
+            val activity = androidx.compose.ui.platform.LocalContext.current
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Straight to a laptop or another phone: scan the code it shows.
+                TextAction("Send by QR") {
+                    vm.closeProjectShare()
+                    vm.openQr()
+                    vm.qrSend(state.name, activity)
+                }
+                TextAction("Done") { vm.closeProjectShare() }
+            }
+        }
+    }
+}
+
+/** A red pill button for an action that can't be undone. */
+@Composable
+private fun DangerAction(label: String, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(50))
+            .background(DawColors.Mute)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 9.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, fontSize = 14.sp, color = androidx.compose.ui.graphics.Color.White, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/**
+ * Tap tempo: tap along to the beat and the BPM follows from the second tap. It reacts on touch
+ * down (not on release) so the timing is the finger's, and a 2 second pause starts a new count.
+ */
+@Composable
+private fun TapTempoButton(vm: DawViewModel) {
+    var flash by remember { mutableStateOf(0) }
+    // Each opening starts a fresh count.
+    androidx.compose.runtime.LaunchedEffect(Unit) { vm.resetTapTempo() }
+    // After the reset pause the hint goes back to its start text.
+    androidx.compose.runtime.LaunchedEffect(flash) {
+        if (flash == 0) return@LaunchedEffect
+        kotlinx.coroutines.delay(com.mobiledaw.model.TapTempo.RESET_MS)
+        vm.resetTapTempo()
+    }
+    val taps = vm.tapCount
+    val tapping = taps > 0
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(50))
+                .background(if (tapping) DawColors.Accent else DawColors.Chip)
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        awaitFirstDown()
+                        vm.tapTempo()
+                        flash++
+                    }
+                }
+                .semantics { role = Role.Button; contentDescription = "Tap tempo" }
+                .padding(vertical = 14.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                "TAP",
+                fontSize = 15.sp,
+                letterSpacing = 3.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (tapping) androidx.compose.ui.graphics.Color.White else DawColors.Ink,
+            )
+        }
+        Text(
+            when {
+                taps == 0 -> "Tap along to the beat to set the tempo" + if (Desktop.active) " (or press T)" else ""
+                taps == 1 -> "Keep tapping…"
+                else -> "$taps taps · ${vm.project.bpm} BPM"
+            },
+            fontSize = 11.sp,
+            color = DawColors.Muted,
+            modifier = Modifier.padding(top = 4.dp),
+        )
     }
 }
 
@@ -125,6 +359,8 @@ fun TempoKeyDialog(vm: DawViewModel, onDismiss: () -> Unit) {
             )
             TextAction("+") { vm.setBpm(p.bpm + 1) }
         }
+        Spacer(Modifier.height(8.dp))
+        TapTempoButton(vm)
         Slider(
             value = p.bpm.toFloat(),
             onValueChange = { vm.setBpm(it.toInt()) },
@@ -155,21 +391,21 @@ fun AddChannelDialog(onPick: (Instrument) -> Unit, onDismiss: () -> Unit) {
         Text("DRUMS", fontSize = 11.sp, letterSpacing = 2.sp, color = DawColors.Muted)
         Spacer(Modifier.height(6.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Instrument.entries.filter { it.isDrum }.forEach { DawChip(it.label, false) { onPick(it); onDismiss() } }
+            Instrument.entries.filter { it.addable && it.isDrum && it != Instrument.SAMPLE }.forEach { DawChip(it.label, false) { onPick(it); onDismiss() } }
         }
         Spacer(Modifier.height(12.dp))
         Text("SYNTHS", fontSize = 11.sp, letterSpacing = 2.sp, color = DawColors.Muted)
         Spacer(Modifier.height(6.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Instrument.entries.filter { !it.isDrum }.forEach { DawChip(it.label, false) { onPick(it); onDismiss() } }
+            Instrument.entries.filter { it.addable && !it.isDrum }.forEach { DawChip(it.label, false) { onPick(it); onDismiss() } }
         }
     }
 }
 
 @Composable
 fun inkSliderColors() = SliderDefaults.colors(
-    thumbColor = DawColors.Ink,
-    activeTrackColor = DawColors.Ink,
+    thumbColor = DawColors.Note,
+    activeTrackColor = DawColors.Note,
     inactiveTrackColor = DawColors.Line,
     activeTickColor = DawColors.Ink,
     inactiveTickColor = DawColors.Line,
