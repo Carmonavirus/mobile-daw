@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.4", "2026-12-06T12:30:00Z",
+            listOf(
+                "Playlist: mute a whole row. Each row number has a small light under it: tap the light to mute the row (it goes dark and the row dims), tap again to bring it back. You can also tap the row number and choose Mute row. Muted rows stay silent when you play the song and in every export (WAV, MP3, stems), and they are saved with the project. Undo works on it too.",
+            ),
+        ),
+        Release(
             "0.12.3", "2026-12-06T02:00:00Z",
             listOf(
                 "Transfer by QR: move a project between your phone and your laptop (or any two devices) in one scan. On the laptop open Projects → Transfer by QR → Receive a project and a QR code appears; on the phone open Projects → Transfer by QR, tap the project and scan the code. The whole project arrives exactly as it is: every sound it uses (imported audio, recordings, kit samples, SoundFonts, SFZ instruments), the mixer, master, effects and all settings. It opens there as a new project, so nothing is overwritten.",

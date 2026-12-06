@@ -1,7 +1,7 @@
 package com.mobiledaw.model
 
 /**
- * Undo / redo for the playlist: clips, audio clips and rows (plus the pattern and channel lists
+ * Undo / redo for the playlist: clips, audio clips, rows and muted rows (plus the pattern and channel lists
  * when an edit also changed those, like Clone or Split by channel).
  *
  * [record] is told about every project change; it keeps a step only when the playlist changed.
@@ -16,6 +16,7 @@ class PlaylistHistory(private val maxSteps: Int = 100, private val mergeNanos: L
         val clips: List<Clip>,
         val audioClips: List<AudioClip>,
         val rows: Int,
+        val mutedRows: List<Int>,
         val patterns: List<Pattern>?,
         val channels: List<Channel>?,
     )
@@ -41,7 +42,10 @@ class PlaylistHistory(private val maxSteps: Int = 100, private val mergeNanos: L
 
     /** Called after every project change from [old] to [new]. */
     fun record(old: Project, new: Project, nowNanos: Long) {
-        if (old.clips == new.clips && old.audioClips == new.audioClips && old.playlistRows == new.playlistRows) return
+        if (
+            old.clips == new.clips && old.audioClips == new.audioClips && old.playlistRows == new.playlistRows &&
+            old.mutedRows == new.mutedRows
+        ) return
         val patternsChanged = old.patterns != new.patterns
         val channelsChanged = old.channels != new.channels
         val key = mergeKey(old, new)
@@ -87,10 +91,10 @@ class PlaylistHistory(private val maxSteps: Int = 100, private val mergeNanos: L
     }
 
     private fun part(p: Project, patterns: Boolean, channels: Boolean) =
-        Part(p.clips, p.audioClips, p.playlistRows, if (patterns) p.patterns else null, if (channels) p.channels else null)
+        Part(p.clips, p.audioClips, p.playlistRows, p.mutedRows, if (patterns) p.patterns else null, if (channels) p.channels else null)
 
     private fun matches(p: Project, part: Part): Boolean =
-        p.clips == part.clips && p.audioClips == part.audioClips && p.playlistRows == part.rows &&
+        p.clips == part.clips && p.audioClips == part.audioClips && p.playlistRows == part.rows && p.mutedRows == part.mutedRows &&
             (part.patterns == null || p.patterns == part.patterns) &&
             (part.channels == null || p.channels == part.channels)
 
@@ -98,13 +102,14 @@ class PlaylistHistory(private val maxSteps: Int = 100, private val mergeNanos: L
         clips = part.clips,
         audioClips = part.audioClips,
         playlistRows = part.rows,
+        mutedRows = part.mutedRows,
         patterns = part.patterns ?: p.patterns,
         channels = part.channels ?: p.channels,
     )
 
     /** Same single clip changed in place (nothing added, removed or reordered): merge candidates. */
     private fun mergeKey(old: Project, new: Project): String? {
-        if (old.playlistRows != new.playlistRows) return null
+        if (old.playlistRows != new.playlistRows || old.mutedRows != new.mutedRows) return null
         if (old.clips == new.clips && old.audioClips.size == new.audioClips.size) {
             val diff = old.audioClips.indices.filter { old.audioClips[it] != new.audioClips[it] }
             val i = diff.singleOrNull() ?: return null
