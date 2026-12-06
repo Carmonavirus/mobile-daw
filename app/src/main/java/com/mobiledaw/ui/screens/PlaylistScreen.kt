@@ -277,6 +277,8 @@ fun PlaylistScreen(vm: DawViewModel) {
     // A clip being dragged or resized: drawn in its new place, saved when the finger lifts.
     var dragAudio by remember { mutableStateOf<AudioClip?>(null) }
     var dragPattern by remember { mutableStateOf<Pair<Int, Clip>?>(null) }
+    // Cut tool held on a clip: the row and tick where the cut will land when the finger lifts.
+    var cutPreview by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     // The clip whose window is open.
     var openAudioId by remember { mutableStateOf<Long?>(null) }
     var openPatternIndex by remember { mutableStateOf<Int?>(null) }
@@ -529,6 +531,33 @@ fun PlaylistScreen(vm: DawViewModel) {
                                     }
                                 }
 
+                                if (tool == PlaylistTool.CUT && lane in 0 until rowCount && down.position.y >= g.header &&
+                                    (vm.audioClipAt(lane, tick) != null || vm.patternClipAt(lane, tick) >= 0)
+                                ) {
+                                    // Cut held on a clip: a line follows the finger (on the snap grid) and
+                                    // the cut lands there when the finger lifts.
+                                    var at = tick
+                                    cutPreview = vm.cutPreviewTick(lane, at)?.let { lane to it }
+                                    down.consume()
+                                    var lifted = false
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        if (event.changes.count { it.pressed } > 1) break // pinch zoom: no cut
+                                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                        change.consume()
+                                        if (!change.pressed) {
+                                            lifted = true
+                                            break
+                                        }
+                                        at = g.tickAt(change.position.x)
+                                        cutPreview = vm.cutPreviewTick(lane, at)?.let { lane to it }
+                                    }
+                                    val landed = cutPreview != null
+                                    cutPreview = null
+                                    if (lifted && landed) vm.cutAt(lane, at)
+                                    return@awaitEachGesture
+                                }
+
                                 if (tool != PlaylistTool.PENCIL || hit == null) {
                                     // Taps only; a swipe scrolls the playlist instead.
                                     if (waitForUpOrCancellation() != null) tap()
@@ -729,6 +758,23 @@ fun PlaylistScreen(vm: DawViewModel) {
                             drawCircle(DawColors.Paper, r, c)
                             drawCircle(color, r, c, style = Stroke(2.dp.toPx()))
                         }
+                    }
+
+                    // Cut tool held on a clip: where the cut will land.
+                    cutPreview?.let { (lane, tick) ->
+                        if (lane >= rows) return@let
+                        val x = g.x(tick)
+                        val top = header + lane * lh
+                        val bottom = top + lh
+                        drawLine(DawColors.Ink, Offset(x, top), Offset(x, bottom), 2.dp.toPx())
+                        val half = 5.dp.toPx()
+                        val marker = Path().apply {
+                            moveTo(x - half, top)
+                            lineTo(x + half, top)
+                            lineTo(x, top + half * 1.4f)
+                            close()
+                        }
+                        drawPath(marker, DawColors.Ink)
                     }
 
                     // The take being recorded grows from its start to the playhead.
