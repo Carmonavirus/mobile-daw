@@ -284,6 +284,14 @@ private fun Transport(vm: DawViewModel, onRecordMode: () -> Unit) {
                     onRedo = vm::redoNoteEdit,
                     modifier = Modifier.padding(start = 14.dp),
                 )
+            } else if (vm.tab == Tab.PLAYLIST) {
+                UndoButton(
+                    enabled = vm.canUndoPlaylist,
+                    canRedo = vm.canRedoPlaylist,
+                    onUndo = vm::undoPlaylistEdit,
+                    onRedo = vm::redoPlaylistEdit,
+                    modifier = Modifier.padding(start = 14.dp),
+                )
             }
             if (vm.tab == Tab.PLAYLIST) RecordChip(onRecordMode, Modifier.padding(start = 14.dp))
             // The moving soundwave of what is playing, in the room left of the play button's right side.
@@ -294,7 +302,7 @@ private fun Transport(vm: DawViewModel, onRecordMode: () -> Unit) {
 
 /**
  * Landscape transport, right of the centred play button: PAT/SONG, then Stop, then undo
- * (piano roll showing) or Record (playlist).
+ * (piano roll or playlist) and Record (playlist).
  */
 @Composable
 private fun LandscapeTransport(vm: DawViewModel, modifier: Modifier, onRecordMode: () -> Unit) {
@@ -314,6 +322,14 @@ private fun LandscapeTransport(vm: DawViewModel, modifier: Modifier, onRecordMod
                 canRedo = vm.canRedo,
                 onUndo = vm::undoNoteEdit,
                 onRedo = vm::redoNoteEdit,
+                modifier = Modifier.padding(start = 10.dp),
+            )
+        } else if (vm.tab == Tab.PLAYLIST) {
+            UndoButton(
+                enabled = vm.canUndoPlaylist,
+                canRedo = vm.canRedoPlaylist,
+                onUndo = vm::undoPlaylistEdit,
+                onRedo = vm::redoPlaylistEdit,
                 modifier = Modifier.padding(start = 10.dp),
             )
         }
@@ -339,7 +355,7 @@ private fun RecordChip(onClick: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 /**
- * Piano roll undo, right of play: tap to undo the last note edit, long-press to redo.
+ * Undo, right of play (piano roll notes or playlist edits): tap to undo the last edit, long-press to redo.
  * Greyed out when there is nothing to undo (it still takes a long-press while a redo is waiting).
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)

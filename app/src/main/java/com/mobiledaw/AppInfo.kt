@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.11.9", "2026-12-06T01:00:00Z",
+            listOf(
+                "Playlist: an Undo button right of Play, like the piano roll's. Tap it to undo the last playlist edit (placing, moving, resizing, cutting, muting or deleting clips, clip settings like volume and pitch, Copy/Clone/Split, adding or removing rows). Hold it to redo. On a computer, Ctrl+Z / Ctrl+Y work on the playlist too.",
+            ),
+        ),
+        Release(
             "0.11.8", "2026-12-02T09:00:00Z",
             listOf(
                 "Chop: a sample you've already chopped opens its existing chop channel again (from Load a sample, the playlist's Chop this sample, or the Chop button on that channel), with the settings and selection you used last time, instead of making a new channel each time.",

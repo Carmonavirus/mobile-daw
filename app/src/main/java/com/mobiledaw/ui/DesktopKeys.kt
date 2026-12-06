@@ -155,13 +155,15 @@ object Desktop {
     private fun undo(vm: DawViewModel) {
         when {
             pianoVisible(vm) && vm.canUndo -> vm.undoNoteEdit()
+            vm.tab == Tab.PLAYLIST && !pianoVisible(vm) && vm.canUndoPlaylist -> vm.undoPlaylistEdit()
             vm.undoSnapshot != null -> vm.undoDelete()
             vm.canUndo -> vm.undoNoteEdit()
         }
     }
 
     private fun redo(vm: DawViewModel) {
-        if (vm.canRedo) vm.redoNoteEdit()
+        if (vm.tab == Tab.PLAYLIST && !pianoVisible(vm) && vm.canRedoPlaylist) vm.redoPlaylistEdit()
+        else if (vm.canRedo) vm.redoNoteEdit()
     }
 
     fun toggleTyping(vm: DawViewModel) {
