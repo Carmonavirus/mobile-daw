@@ -39,7 +39,7 @@ object SequenceCompiler {
             out += 60
             out += 127
         }
-        return Compiled(out.toIntArray(), project.songBars * TICKS_PER_BAR)
+        return Compiled(out.toIntArray(), project.playBars * TICKS_PER_BAR)
     }
 
     /** Engine slot for each audio clip that fits after the channels (32 slots in total). */

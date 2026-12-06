@@ -286,6 +286,16 @@ data class Project(
         audioClips.maxOfOrNull { (it.endTick(bpm) + TICKS_PER_BAR - 1) / TICKS_PER_BAR } ?: 1,
     )
 
+    /**
+     * Bars the song plays (and exports) for: up to the end of the last clip that is heard, so
+     * clips on muted rows (or muted themselves) past that point don't stretch the song. At least one.
+     */
+    val playBars: Int get() = maxOf(
+        1,
+        clips.filter { !silent(it) }.maxOfOrNull { (clipEnd(it) + TICKS_PER_BAR - 1) / TICKS_PER_BAR } ?: 1,
+        audioClips.filter { !silent(it) }.maxOfOrNull { (it.endTick(bpm) + TICKS_PER_BAR - 1) / TICKS_PER_BAR } ?: 1,
+    )
+
     /** True when [lane] has nothing between the two ticks (pattern or audio clips). */
     fun laneFree(lane: Int, fromTick: Int, toTick: Int, ignoreAudioId: Long? = null): Boolean =
         clips.none { it.lane == lane && fromTick < clipEnd(it) && it.startTick < toTick } &&
