@@ -813,7 +813,8 @@ void Core::renderBlock(float* out, int frames, bool withClick) {
         // Synths and the other engines get Boost on their output (samples get it per voice).
         synthBoost[c] = instruments[c] == kSample ? 1.0f : params_[c].boost.load();
     }
-    const float master = master_.load();
+    const bool dry = bounceDry_.load();
+    const float master = dry ? 1.0f : master_.load();
     const float sr = static_cast<float>(sampleRate_);
     float masterPeak = 0.0f;
     int scopeW = scopeWrite_.load();
@@ -1003,7 +1004,7 @@ void Core::renderBlock(float* out, int frames, bool withClick) {
         auto& ins = (*inserts_)[fx::kMasterInsert];
         float* ml = busL_[fx::kMasterInsert].data();
         float* mr = busR_[fx::kMasterInsert].data();
-        if (ins.anyEffect()) {
+        if (!dry && ins.anyEffect()) {
             for (int i = 0; i < frames; ++i) {
                 ml[i] = out[2 * i];
                 mr[i] = out[2 * i + 1];
@@ -1021,8 +1022,8 @@ void Core::renderBlock(float* out, int frames, bool withClick) {
     }
 
     for (int i = 0; i < frames; ++i) {
-        const float left = outputClip(out[2 * i] * master);
-        const float right = outputClip(out[2 * i + 1] * master);
+        const float left = dry ? out[2 * i] : outputClip(out[2 * i] * master);
+        const float right = dry ? out[2 * i + 1] : outputClip(out[2 * i + 1] * master);
         out[2 * i] = left;
         out[2 * i + 1] = right;
         float mono = 0.5f * (left + right);
