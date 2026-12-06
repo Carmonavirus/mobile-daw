@@ -17,6 +17,9 @@ object NativeEngine {
     /** The browser's audio starts when the page loads (see platform.js); sound needs a first tap. */
     fun start(): Boolean = true
     fun stop() {}
+    fun restart(): Boolean = true
+    /** The browser resumes its AudioContext on Play itself (platform.js), so no stall check here. */
+    fun renderedFrames(): Long = -1L
 
     fun setPlaying(playing: Boolean) { Engine.call(LIVE, "ne_setPlaying", playing) }
     fun panic() { Engine.call(LIVE, "ne_panic") }

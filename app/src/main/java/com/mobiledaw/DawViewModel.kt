@@ -725,10 +725,53 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun applyPlaying(value: Boolean) {
+        if (value && !playing && !ensureAudio()) return
         playing = value
         NativeEngine.setPlaying(value)
         visualDelay.clear()
-        if (value) playStartNanos = System.nanoTime()
+        if (value) {
+            playStartNanos = System.nanoTime()
+            watchAudio()
+        } else if (takeState == TakeState.IDLE) {
+            audioWatch?.cancel()
+        }
+    }
+
+    // ---------------------------------------------------------------- audio health
+
+    private var audioWatch: Job? = null
+
+    /**
+     * Opens the audio output before Play, or repairs it if it was disconnected (Bluetooth
+     * connecting, headphones, another app). False, with a message, when no output will open.
+     */
+    private fun ensureAudio(): Boolean {
+        if (exporting) return true
+        if (NativeEngine.start() || NativeEngine.restart()) return true
+        showAddedNotice(AUDIO_FAILED, ok = false, durationMs = AUDIO_NOTICE_MS)
+        return false
+    }
+
+    /**
+     * Some phones keep an output stream that says it is running but never asks for audio, so
+     * nothing plays and the playhead stands still. If the output pulls no audio for a moment
+     * after Play (or a count-in), reopen it once; if it is still dead, stop and say so.
+     */
+    private fun watchAudio() {
+        if (exporting || NativeEngine.renderedFrames() < 0) return
+        audioWatch?.cancel()
+        audioWatch = viewModelScope.launch {
+            repeat(2) { attempt ->
+                val before = NativeEngine.renderedFrames()
+                delay(AUDIO_STALL_MS)
+                if (!visible || exporting || (!playing && takeState == TakeState.IDLE)) return@launch
+                if (NativeEngine.renderedFrames() != before) return@launch
+                if (attempt == 0) NativeEngine.restart()
+            }
+            if (takeState != TakeState.IDLE) stopTake()
+            if (playing) applyPlaying(false)
+            showAddedNotice(AUDIO_STALLED, ok = false, durationMs = AUDIO_NOTICE_MS)
+        }
     }
 
     /** When playback last started (System.nanoTime), for lining recordings up with what was heard. */
@@ -2039,12 +2082,12 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         private set
     private var addedJob: Job? = null
 
-    private fun showAddedNotice(text: String, ok: Boolean) {
+    private fun showAddedNotice(text: String, ok: Boolean, durationMs: Long = 2500) {
         addedNotice = text
         addedOk = ok
         addedJob?.cancel()
         addedJob = viewModelScope.launch {
-            delay(2500)
+            delay(durationMs)
             addedNotice = null
         }
     }
@@ -2760,7 +2803,14 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
             val beatNanos = 60_000_000_000L / project.bpm.coerceAtLeast(1)
             val expectedStart = System.nanoTime() + beats * beatNanos
             playStartNanos = expectedStart // so the lead-in trim skips the count-in from the first peak
+            if (!ensureAudio()) {
+                recorder.stop()?.file?.delete()
+                countIn = null
+                takeState = TakeState.IDLE
+                return@launch
+            }
             NativeEngine.startCountIn(beats)
+            watchAudio() // a dead stream would leave the count-in waiting forever
             while (isActive && !NativeEngine.isPlaying()) {
                 countIn = NativeEngine.countInBeat().takeIf { it > 0 }
                 micLevel = recorder.level
@@ -3569,6 +3619,14 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     companion object {
+        /** How long the output may pull no audio after Play before we call it stuck. */
+        private const val AUDIO_STALL_MS = 1200L
+        private const val AUDIO_NOTICE_MS = 6000L
+        private const val AUDIO_FAILED =
+            "Couldn't start the sound. Close other music apps or check Settings → Audio devices, then press Play again."
+        private const val AUDIO_STALLED =
+            "The sound output stopped responding. Check Settings → Audio devices, then press Play again."
+
         /** How long a preset preview is shown in the library player bar. */
         const val ENGINE_PREVIEW_MS = 1500L
         const val SCOPE_BINS = 96

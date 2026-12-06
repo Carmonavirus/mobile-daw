@@ -26,6 +26,13 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.2", "2026-12-06T01:35:00Z",
+            listOf(
+                "Fixed Play sometimes doing nothing after opening the app (no sound, playhead not moving). The app now repairs the sound output when Play is pressed, retries when Bluetooth or headphones connect, and reopens it if it stops responding.",
+                "If the sound still can't start, a message says so (close other music apps or check Settings → Audio devices) instead of failing silently.",
+            ),
+        ),
+        Release(
             "0.12.1", "2026-12-06T01:30:00Z",
             listOf(
                 "Playlist: audio clips' waveforms now line up with the beat. Long files (like stems exported from FL Studio) used to be drawn from a rough outline, so hits later in the song looked like they started a little before the beat even though they played on time. The sound itself didn't change.",
