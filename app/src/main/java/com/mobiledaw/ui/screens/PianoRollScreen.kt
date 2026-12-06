@@ -53,6 +53,7 @@ import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.isTertiaryPressed
 import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
@@ -256,6 +257,9 @@ internal fun lengthLabel(ticks: Int): String {
 
 private enum class DragMode { NONE, PAN, MOVE, RESIZE }
 
+/** Height of the piano roll's bar-number ruler. */
+private val RULER_H = 20.dp
+
 
 @Composable
 private fun PianoRollCanvas(vm: DawViewModel, modifier: Modifier) {
@@ -289,11 +293,13 @@ private fun PianoRollCanvas(vm: DawViewModel, modifier: Modifier) {
         val widthPx = with(density) { maxWidth.toPx() }
         val heightPx = with(density) { maxHeight.toPx() }
         val gutter = with(density) { 28.dp.toPx() }
+        // The bar-number ruler along the top: tap or drag it to pick where play starts.
+        val rulerH = with(density) { RULER_H.toPx() }
         // Default zoom: one bar fills the width.
         var pxPerTick by remember { mutableFloatStateOf((widthPx - gutter) / TICKS_PER_BAR) }
         var scrollX by remember { mutableFloatStateOf(0f) }
         var scrollY by remember { mutableFloatStateOf(0f) }
-        val contentHeight = (HIGHEST_PITCH - LOWEST_PITCH + 1) * rowH
+        val contentHeight = (HIGHEST_PITCH - LOWEST_PITCH + 1) * rowH + rulerH
 
         // Center the view on the selected channel's notes when it changes.
         // Also when the Chords panel opens: fit the progression in view.
@@ -320,15 +326,16 @@ private fun PianoRollCanvas(vm: DawViewModel, modifier: Modifier) {
         val drawLengthState = rememberUpdatedState(vm.drawLength)
 
         fun tickAt(x: Float) = (x - gutter + scrollX) / pxPerTick
-        fun pitchAt(y: Float) = HIGHEST_PITCH - floor((y + scrollY) / rowH).toInt()
+        fun pitchAt(y: Float) = HIGHEST_PITCH - floor((y - rulerH + scrollY) / rowH).toInt()
         fun noteX(tick: Int) = gutter + tick * pxPerTick - scrollX
-        fun noteY(pitch: Int) = (HIGHEST_PITCH - pitch) * rowH - scrollY
+        fun noteY(pitch: Int) = rulerH + (HIGHEST_PITCH - pitch) * rowH - scrollY
         fun clampScroll() {
             val maxX = (lengthState.value * pxPerTick - (widthPx - gutter) * 0.5f).coerceAtLeast(0f)
             scrollX = scrollX.coerceIn(0f, maxX)
             scrollY = scrollY.coerceIn(0f, (contentHeight - heightPx).coerceAtLeast(0f))
         }
         fun hitNote(pos: Offset): Int {
+            if (pos.y < rulerH) return -1
             val pitch = pitchAt(pos.y)
             val tick = tickAt(pos.x)
             return notesState.value.indexOfLast { it.pitch == pitch && tick >= it.start && tick <= it.start + it.length }
@@ -378,7 +385,7 @@ private fun PianoRollCanvas(vm: DawViewModel, modifier: Modifier) {
                 .pointerInput(Unit) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
-                        if (down.position.x >= gutter) return@awaitEachGesture
+                        if (down.position.x >= gutter || down.position.y < rulerH) return@awaitEachGesture
                         while (true) {
                             val e = awaitPointerEvent()
                             val c = e.changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
@@ -424,6 +431,27 @@ private fun PianoRollCanvas(vm: DawViewModel, modifier: Modifier) {
                 .pointerInput(widthPx, heightPx) {
                     awaitEachGesture {
                         val down = awaitFirstDown()
+                        if (down.position.y < rulerH && down.position.x >= gutter) {
+                            // Bar ruler: tap (or drag along it) to set where play starts.
+                            down.consume()
+                            var lastStep = -1
+                            fun pick(x: Float) {
+                                val tick = tickAt(x).toInt().coerceIn(0, maxOf(0, lengthState.value - 1))
+                                val step = tick / TICKS_PER_STEP
+                                if (step == lastStep) return
+                                lastStep = step
+                                vm.setPianoStart(step * TICKS_PER_STEP)
+                            }
+                            pick(down.position.x)
+                            while (true) {
+                                val e = awaitPointerEvent()
+                                val c = e.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!c.pressed) break
+                                pick(c.position.x)
+                                c.consume()
+                            }
+                            return@awaitEachGesture
+                        }
                         if (down.type == PointerType.Mouse) {
                             // PC / laptop: FL-style mouse editing (see mouseGesture). Touch is unchanged below.
                             val buttons = currentEvent.buttons
@@ -752,7 +780,7 @@ private fun PianoRollCanvas(vm: DawViewModel, modifier: Modifier) {
             val hovered = notesState.value.getOrNull(hoveredIndex)
             val hoverEdge = hovered != null && hoverPos != null &&
                 noteX(hovered.start + hovered.length) - hoverPos.x < edgeGrab * 0.6f
-            if (hoverPos != null && hovered == null && hoverPos.x > gutter) {
+            if (hoverPos != null && hovered == null && hoverPos.x > gutter && hoverPos.y >= rulerH) {
                 val tick = tickAt(hoverPos.x)
                 val pitch = pitchAt(hoverPos.y)
                 val g = vm.drawLength
@@ -801,22 +829,16 @@ private fun PianoRollCanvas(vm: DawViewModel, modifier: Modifier) {
                 }
             }
 
-            // Bar numbers at the top of each bar line.
+            // The bar ruler: a strip along the top with the bar numbers. Tap it to set the start point.
+            drawRect(DawColors.Paper, Offset.Zero, Size(size.width, rulerH))
+            drawLine(DawColors.Line, Offset(0f, rulerH), Offset(size.width, rulerH), 1f)
             var bar = 0
             while (bar * TICKS_PER_BAR < len) {
                 val x = noteX(bar * TICKS_PER_BAR)
                 if (x >= gutter - 1f && x < size.width) {
+                    drawLine(DawColors.InkSoft.copy(alpha = 0.45f), Offset(x, rulerH * 0.45f), Offset(x, rulerH), 2f)
                     val layout = barLabels.getOrPut(bar + 1) { measurer.measure("${bar + 1}", barStyle) }
-                    val padX = 4.dp.toPx()
-                    val left = x + 2.dp.toPx()
-                    val top = 2.dp.toPx()
-                    drawRoundRect(
-                        DawColors.Paper.copy(alpha = 0.9f),
-                        Offset(left, top),
-                        Size(layout.size.width + padX * 2, layout.size.height.toFloat()),
-                        CornerRadius(4.dp.toPx()),
-                    )
-                    drawText(layout, topLeft = Offset(left + padX, top))
+                    drawText(layout, topLeft = Offset(x + 4.dp.toPx(), (rulerH - layout.size.height) / 2f))
                 }
                 bar++
             }
@@ -829,11 +851,20 @@ private fun PianoRollCanvas(vm: DawViewModel, modifier: Modifier) {
                 drawRect(DawColors.Accent, tl, sz, style = Stroke(1.dp.toPx()))
             }
 
-            // Playhead.
-            if (vm.playing) {
-                val x = noteX((vm.positionTicks % len).toInt())
+            // Playhead, with a marker in the ruler like the playlist's. When stopped it sits on
+            // the start point (where Play will start from).
+            vm.pianoTickAt(vm.positionTicks)?.let { tick ->
+                val x = noteX(tick)
                 if (x in gutter..size.width) {
-                    drawLine(DawColors.InkSoft.copy(alpha = 0.6f), Offset(x, 0f), Offset(x, size.height), 1.5f)
+                    drawLine(DawColors.Accent, Offset(x, rulerH), Offset(x, size.height), 1.5.dp.toPx())
+                    val half = 6.dp.toPx()
+                    val marker = Path().apply {
+                        moveTo(x - half, rulerH - 11.dp.toPx())
+                        lineTo(x + half, rulerH - 11.dp.toPx())
+                        lineTo(x, rulerH - 1.dp.toPx())
+                        close()
+                    }
+                    drawPath(marker, DawColors.Accent)
                 }
             }
         }

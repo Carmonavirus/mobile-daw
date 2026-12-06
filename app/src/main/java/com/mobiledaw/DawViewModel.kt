@@ -708,12 +708,14 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Piano roll default: Play starts at the beginning; Pause stops and goes back to the beginning. */
+    /**
+     * Piano roll default: Play starts at the start point (the beginning, unless you tapped the
+     * ruler to pick a spot); Pause stops and goes back there.
+     */
     private fun playFromStart() {
         val start = !playing
         if (playing) applyPlaying(false)
-        NativeEngine.seek(0L)
-        showLive(0L)
+        returnToPlayFrom()
         if (start) applyPlaying(true)
     }
 
@@ -738,7 +740,8 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
      * Where play starts: the spot you last scrubbed or tapped to (0 if you haven't). Stopping goes
      * back there, FL-style, so play / stop / play keeps starting from your spot, not the beginning.
      */
-    private var playFromTick = 0
+    var playFromTick by mutableIntStateOf(0)
+        private set
 
     private fun returnToPlayFrom() {
         val tick = playFromTick.coerceIn(0, maxOf(0, loopTicks - TICKS_PER_STEP))
@@ -760,6 +763,44 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
     fun seekToTick(tick: Int) {
         if (loopTicks <= 0) return
         seekTo((tick + 0.5f) / loopTicks)
+    }
+
+    /**
+     * Where [tick] (pattern or song time, whichever is playing) falls inside the pattern open in
+     * the piano roll, or null when that pattern isn't playing there (song mode, outside its clips).
+     */
+    fun pianoTickAt(tick: Long): Int? {
+        val pattern = selectedPattern
+        val len = pattern.lengthTicks
+        if (len <= 0) return null
+        if (mode == PlayMode.PATTERN) return (tick % len).toInt()
+        val p = project
+        val clip = p.clips.firstOrNull {
+            it.patternId == pattern.id && tick >= it.startTick && tick < it.startTick + p.clipLength(it)
+        } ?: return null
+        return (tick - clip.startTick + clip.trim).toInt()
+    }
+
+    /**
+     * A tap on the piano roll's bar ruler: play starts from [patternTick] of the open pattern
+     * (and stop / Pause come back there), like tapping the playlist ruler. In song mode it lands
+     * on the first playlist clip of this pattern that shows that spot; a pattern that isn't on
+     * the playlist plays on its own from there.
+     */
+    fun setPianoStart(patternTick: Int) {
+        val pattern = selectedPattern
+        val t = patternTick.coerceIn(0, maxOf(0, pattern.lengthTicks - 1))
+        if (mode == PlayMode.SONG) {
+            val p = project
+            val clips = p.clips.filter { it.patternId == pattern.id }.sortedBy { it.startTick }
+            val clip = clips.firstOrNull { t >= it.trim && t < it.trim + p.clipLength(it) }
+            if (clip != null) {
+                seekToTick(clip.startTick + t - clip.trim)
+                return
+            }
+            switchMode(PlayMode.PATTERN)
+        }
+        seekToTick(t)
     }
 
     private fun applyPlaying(value: Boolean) {

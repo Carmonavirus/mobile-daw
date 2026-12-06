@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.11", "2026-12-06T14:20:00Z",
+            listOf(
+                "Piano roll: tap the bar numbers along the top to pick where the song starts playing, like on the playlist. A blue marker shows the spot, Play starts there and Pause/Stop come back to it. Drag along the bar numbers to move it, tap bar 1 to go back to the beginning.",
+            ),
+        ),
+        Release(
             "0.12.10", "2026-12-06T14:05:00Z",
             listOf(
                 "Piano roll works like FL Studio's last note: click, move or resize a note and the next note you draw gets the same length and velocity. The length shows as \"Note\" next to Grid; picking a grid goes back to one grid step.",
