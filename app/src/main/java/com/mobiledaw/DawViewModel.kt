@@ -249,6 +249,8 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         com.mobiledaw.audio.AudioDevices.list(getApplication<Application>()) { outs, ins ->
             audioOutputs = outs
             audioInputs = ins
+            // On the web the output's name only arrives with the list.
+            refreshOutputDevice()
         }
     }
 
@@ -256,6 +258,8 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         chosenOutputKey = key
         prefs.edit().putString("audio_output", key.orEmpty()).apply()
         com.mobiledaw.audio.AudioDevices.useOutput(getApplication<Application>(), key)
+        // Audio sync follows the new output right away (its delay and settings are per output).
+        refreshOutputDevice()
     }
 
     fun chooseInput(key: String?) {
@@ -276,7 +280,7 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** What the app is playing through right now (speaker, wired, or the earbuds' name). */
-    var outputDevice by mutableStateOf(com.mobiledaw.audio.OutputDevice("speaker", "Phone speaker", false))
+    var outputDevice by mutableStateOf(com.mobiledaw.audio.OutputDevice("speaker", com.mobiledaw.audio.AudioDevices.builtInSpeakerName, false))
         private set
     /** Delay the phone reports for that output, in ms; null until it has been measured. */
     var measuredLatencyMs by mutableStateOf<Int?>(null)
@@ -349,7 +353,16 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Re-reads which output is in use and how late it is. Called about once a second. */
     private fun refreshOutputLatency() {
-        val device = com.mobiledaw.audio.OutputDevices.describe(getApplication<Application>(), NativeEngine.outputDeviceId())
+        refreshOutputDevice()
+        // Never report less than the buffer alone adds.
+        val floor = NativeEngine.bufferLatencyMs()
+        val reading = NativeEngine.outputLatencyMs().let { if (it > 0 && floor > 0) maxOf(it, floor) else it }
+        latencyMeter.add(reading)?.let { if (it != measuredLatencyMs) measuredLatencyMs = it }
+    }
+
+    /** Re-reads which output Audio sync is for: the one in use / picked in Settings → Audio devices. */
+    private fun refreshOutputDevice() {
+        val device = com.mobiledaw.audio.AudioDevices.current(getApplication<Application>(), chosenOutputKey, NativeEngine.outputDeviceId())
         if (device.key != outputDevice.key) {
             outputDevice = device
             latencyMeter.reset()
@@ -358,10 +371,6 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         } else if (device != outputDevice) {
             outputDevice = device
         }
-        // Never report less than the buffer alone adds.
-        val floor = NativeEngine.bufferLatencyMs()
-        val reading = NativeEngine.outputLatencyMs().let { if (it > 0 && floor > 0) maxOf(it, floor) else it }
-        latencyMeter.add(reading)?.let { if (it != measuredLatencyMs) measuredLatencyMs = it }
     }
 
     /** Shows the engine's state right away (no delay), e.g. after a jump while stopped. */

@@ -84,7 +84,8 @@ object OutputDevices {
     fun describe(context: Context, id: Int): OutputDevice {
         val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val outputs = runCatching { am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).toList() }.getOrDefault(emptyList())
-        val device = outputs.firstOrNull { id != 0 && it.id == id && it.type in PREFERENCE }
+        // The exact device when the stream (or the Output picked in Settings) names it, whatever its type.
+        val device = outputs.firstOrNull { id != 0 && it.id == id }
             ?: PREFERENCE.asSequence().mapNotNull { type -> outputs.firstOrNull { it.type == type } }.firstOrNull()
             ?: return OutputDevice("speaker", "Phone speaker", false)
         val name = device.productName?.toString()?.trim().orEmpty()
