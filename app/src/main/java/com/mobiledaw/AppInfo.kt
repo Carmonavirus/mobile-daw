@@ -26,10 +26,16 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
-            "0.12.4", "2026-12-06T12:30:00Z",
+            "0.12.5", "2026-12-06T12:40:00Z",
             listOf(
                 "Tap tempo: tap the BPM at the top, then tap the TAP button along to the beat. From the second tap the project's tempo follows your tapping (averaged over the last few taps, rounded to a whole BPM, 40 to 240). Stop for 2 seconds and the next tap starts a fresh count.",
                 "On a PC or laptop, press T on the beat anywhere in the app to tap the tempo.",
+            ),
+        ),
+        Release(
+            "0.12.4", "2026-12-06T12:30:00Z",
+            listOf(
+                "Playlist: mute a whole row. Each row number has a small light under it: tap the light to mute the row (it goes dark and the row dims), tap again to bring it back. You can also tap the row number and choose Mute row. Muted rows stay silent when you play the song and in every export (WAV, MP3, stems), and they are saved with the project. Undo works on it too.",
             ),
         ),
         Release(

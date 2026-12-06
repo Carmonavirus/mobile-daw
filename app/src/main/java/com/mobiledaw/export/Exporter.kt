@@ -209,7 +209,7 @@ class Exporter(
             }
             val audio = LinkedHashMap<String, Long>()
             SequenceCompiler.audioSlots(project, maxSlots).forEach { (slot, clip) ->
-                if (slot !in playing || clip.muted) return@forEach
+                if (slot !in playing || project.silent(clip)) return@forEach
                 val track = project.mixerTrack(clip.trackId ?: project.recordingTrackId)
                 val name = track?.name ?: "Audio"
                 audio[name] = (audio[name] ?: 0L) or (1L shl slot)

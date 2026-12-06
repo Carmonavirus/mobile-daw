@@ -590,7 +590,7 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         }
         // Audio clips each get a hidden sample slot after the channels.
         audioSlots.forEach { (slot, clip) ->
-            NativeEngine.setChannel(slot, Instrument.SAMPLE.id, clip.gain, 0f, clip.muted, false)
+            NativeEngine.setChannel(slot, Instrument.SAMPLE.id, clip.gain, 0f, project.silent(clip), false)
             val (trimA, trimB) = com.mobiledaw.model.ClipEdit.trimFractions(clip)
             // A clip that keeps its tempo plays a copy rendered at the new pitch, at normal speed.
             val enginePitch = if (clip.keepsTempo) 0 else clip.pitchSemis
@@ -2601,11 +2601,17 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         p.copy(playlistRows = (p.rowCount + 1).coerceAtMost(com.mobiledaw.model.MAX_PLAYLIST_ROWS))
     }
 
+    /** Mutes or unmutes a whole playlist row: everything on it stays put but is silent. Undoable. */
+    fun togglePlaylistRowMute(lane: Int) = update { p ->
+        p.copy(mutedRows = if (lane in p.mutedRows) p.mutedRows - lane else (p.mutedRows + lane).sorted())
+    }
+
     /** Puts an empty row above [lane]; everything from that row down moves one row lower. */
     fun insertPlaylistRow(lane: Int) = update { p ->
         if (p.rowCount >= com.mobiledaw.model.MAX_PLAYLIST_ROWS) return@update p
         p.copy(
             playlistRows = p.rowCount + 1,
+            mutedRows = p.mutedRows.map { if (it >= lane) it + 1 else it },
             clips = p.clips.map { if (it.lane >= lane) it.copy(lane = it.lane + 1) else it },
             audioClips = p.audioClips.map { if (it.lane >= lane) it.copy(lane = it.lane + 1) else it },
         )
@@ -2619,6 +2625,7 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         update { p ->
             p.copy(
                 playlistRows = p.rowCount - 1,
+                mutedRows = p.mutedRows.filter { it != lane }.map { if (it > lane) it - 1 else it },
                 clips = p.clips.filter { it.lane != lane }.map { if (it.lane > lane) it.copy(lane = it.lane - 1) else it },
                 audioClips = p.audioClips.filter { it.lane != lane }.map { if (it.lane > lane) it.copy(lane = it.lane - 1) else it },
             )
@@ -3740,7 +3747,7 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
 
     /** True when the playlist has something to play (otherwise export defaults to the pattern). */
     val hasArrangement: Boolean
-        get() = project.clips.any { !it.muted } || project.audioClips.any { !it.muted }
+        get() = project.clips.any { !project.silent(it) } || project.audioClips.any { !project.silent(it) }
 
     fun openExport() {
         if (!exporting) {
