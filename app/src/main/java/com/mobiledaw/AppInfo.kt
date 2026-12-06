@@ -26,10 +26,16 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
-            "0.11.10", "2026-12-06T01:30:00Z",
+            "0.12.1", "2026-12-06T01:15:00Z",
             listOf(
                 "Fixed Play sometimes doing nothing after opening the app (no sound, playhead not moving). The app now repairs the sound output when Play is pressed, retries when Bluetooth or headphones connect, and reopens it if it stops responding.",
                 "If the sound still can't start, a message says so (close other music apps or check Settings → Audio devices) instead of failing silently.",
+            ),
+        ),
+        Release(
+            "0.12.0", "2026-12-06T01:10:00Z",
+            listOf(
+                "Playlist: an Undo button right of Play, like the piano roll's. Tap it to undo the last playlist edit (placing, moving, resizing, cutting, muting or deleting clips, clip settings like volume and pitch, Copy/Clone/Split, adding or removing rows). Hold it to redo. On a computer, Ctrl+Z / Ctrl+Y work on the playlist too.",
             ),
         ),
         Release(
