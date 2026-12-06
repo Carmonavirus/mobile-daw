@@ -1159,6 +1159,13 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         return com.mobiledaw.model.WavePeaks.of(decoded.frames, decoded.right, bins)
     }
 
+    /** A waveform fine enough to line up with the playlist grid at any zoom (5 ms per part). */
+    fun sampleTimePeaks(path: String): FloatArray {
+        val decoded = decodeSample(path) ?: return FloatArray(0)
+        val bins = com.mobiledaw.model.WavePeaks.binsFor(decoded.frames.size, decoded.sampleRate)
+        return com.mobiledaw.model.WavePeaks.of(decoded.frames, decoded.right, bins)
+    }
+
     /** The loudest absolute sample value in a sound (0..1+), or 0 if it can't be read. */
     fun samplePeak(path: String): Float = samplePeakCache[path] ?: run {
         val decoded = decodeSample(path) ?: return 0f

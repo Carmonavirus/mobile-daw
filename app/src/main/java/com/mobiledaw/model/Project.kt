@@ -219,6 +219,9 @@ data class AudioClip(
     /** How long the clip plays, in seconds of real time. */
     val playSeconds: Float get() = seconds / rate
 
+    /** Length on the timeline in ticks, unrounded (for drawing the waveform exactly in time). */
+    fun exactLengthTicks(bpm: Int): Float = playSeconds * bpm / 60f * TICKS_PER_BEAT
+
     fun lengthTicks(bpm: Int): Int = maxOf(1, (playSeconds * bpm / 60f * TICKS_PER_BEAT).toInt())
     fun endTick(bpm: Int): Int = startTick + lengthTicks(bpm)
 }
