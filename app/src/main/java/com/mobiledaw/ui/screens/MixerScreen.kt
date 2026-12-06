@@ -20,6 +20,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -415,6 +417,9 @@ private fun Badge(text: String) {
     ) { Text(text, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = DawColors.Ink) }
 }
 
+/** Below this width a strip's name moves from the top row to beside the meter. */
+private val NARROW_STRIP = 340.dp
+
 @Composable
 private fun Strip(
     name: String,
@@ -447,42 +452,65 @@ private fun Strip(
     ) {
         // Compact: one row (name, where it goes, volume, M/S) and a thin meter. Tap the name to
         // open the strip and get its sliders and effects; tap again to fold it away.
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Row(
-                Modifier.weight(1f).let { if (onToggle != null) it.clip(RoundedCornerShape(8.dp)).clickable(onClick = onToggle) else it },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (onToggle != null) {
-                    Text(if (expanded) "▾" else "▸", fontSize = 13.sp, color = DawColors.Muted, modifier = Modifier.width(18.dp))
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = DawColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (subtitle != null && (expanded || onToggle == null)) {
-                        Text(subtitle, fontSize = 11.sp, color = DawColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // In narrow cells (tablet grid, small phones) the route chip, pan knob and buttons leave
+        // no room for the name, so it moves down beside the meter instead: always readable, and
+        // the strip stays the same height.
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val stripWidth = maxWidth
+            val narrow = stripWidth < NARROW_STRIP
+            Column {
+                val nameBlock: @Composable (Modifier) -> Unit = { mod ->
+                    Row(
+                        mod.let { if (onToggle != null) it.clip(RoundedCornerShape(8.dp)).clickable(onClick = onToggle) else it },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (onToggle != null) {
+                            Text(if (expanded) "▾" else "▸", fontSize = 13.sp, color = DawColors.Muted, modifier = Modifier.width(18.dp))
+                        }
+                        Column(Modifier.weight(1f, fill = !narrow)) {
+                            Text(name, fontSize = if (narrow) 14.sp else 15.sp, fontWeight = FontWeight.SemiBold, color = DawColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (!narrow && subtitle != null && (expanded || onToggle == null)) {
+                                Text(subtitle, fontSize = 11.sp, color = DawColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
                     }
                 }
-            }
-            header()
-            if (pan != null) {
-                Spacer(Modifier.width(6.dp))
-                PanKnob(pan, onPan)
-            }
-            Spacer(Modifier.width(6.dp))
-            Column(horizontalAlignment = Alignment.End) {
-                Text(formatGainDb(volume), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = DawColors.Ink, maxLines = 1)
-                Text("${(volume * 100).roundToInt()}%", fontSize = 10.sp, color = DawColors.Muted, maxLines = 1)
-            }
-            if (onMute != null) {
-                Spacer(Modifier.width(8.dp))
-                RoundToggle("M", mute, DawColors.Mute, onMute)
-            }
-            if (onSolo != null) {
-                Spacer(Modifier.width(6.dp))
-                RoundToggle("S", solo, DawColors.Solo, onSolo)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (narrow) Spacer(Modifier.weight(1f)) else nameBlock(Modifier.weight(1f))
+                    header()
+                    if (pan != null) {
+                        Spacer(Modifier.width(6.dp))
+                        PanKnob(pan, onPan)
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(formatGainDb(volume), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = DawColors.Ink, maxLines = 1)
+                        Text("${(volume * 100).roundToInt()}%", fontSize = 10.sp, color = DawColors.Muted, maxLines = 1)
+                    }
+                    if (onMute != null) {
+                        Spacer(Modifier.width(8.dp))
+                        RoundToggle("M", mute, DawColors.Mute, onMute)
+                    }
+                    if (onSolo != null) {
+                        Spacer(Modifier.width(6.dp))
+                        RoundToggle("S", solo, DawColors.Solo, onSolo)
+                    }
+                }
+                Spacer(Modifier.height(if (expanded) 6.dp else 4.dp))
+                if (narrow) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        nameBlock(Modifier.widthIn(max = stripWidth * 0.5f))
+                        Spacer(Modifier.width(8.dp))
+                        Box(Modifier.weight(1f)) { Meter(level) }
+                    }
+                    if (subtitle != null && expanded) {
+                        Text(subtitle, fontSize = 11.sp, color = DawColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                    }
+                } else {
+                    Meter(level)
+                }
             }
         }
-        Spacer(Modifier.height(if (expanded) 6.dp else 4.dp))
-        Meter(level)
         if (!expanded) return@Column
         Slider(value = volume, onValueChange = onVolume, valueRange = 0f..maxVolume, colors = inkSliderColors())
         content()

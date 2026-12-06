@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.6", "2026-12-06T13:30:00Z",
+            listOf(
+                "Mixer: every strip shows its name again (Kick, Snare, 808...). On narrow strips, like the Channels grid on a tablet or PC and on phones, the name now sits on the left of the level meter, so you can see which channels are playing without opening them. Tap the name to open or fold the strip, as before.",
+            ),
+        ),
+        Release(
             "0.12.5", "2026-12-06T12:40:00Z",
             listOf(
                 "Tap tempo: tap the BPM at the top, then tap the TAP button along to the beat. From the second tap the project's tempo follows your tapping (averaged over the last few taps, rounded to a whole BPM, 40 to 240). Stop for 2 seconds and the next tap starts a fresh count.",
