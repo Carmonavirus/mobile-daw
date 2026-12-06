@@ -332,6 +332,11 @@ function audioDevicesList(done) {
     const lines = [];
     for (const d of list) {
       if (d.kind !== 'audioinput' && d.kind !== 'audiooutput') continue;
+      // The system default output, for Settings → Audio sync's "Playing through" when on Automatic.
+      if (d.kind === 'audiooutput' && d.deviceId === 'default') {
+        lines.push('def\t\t' + (d.label || '').replace(/[\t\n]/g, ' '));
+        continue;
+      }
       // 'default' / 'communications' are aliases of a real device that is listed too.
       if (!d.deviceId || d.deviceId === 'default' || d.deviceId === 'communications') continue;
       const label = (d.label || '').replace(/[\t\n]/g, ' ');
@@ -355,6 +360,17 @@ function audioApplyOutput() {
 }
 function audioSetOutput(id) { audioDev.output = id || ''; audioApplyOutput(); }
 function audioSetInput(id) { audioDev.input = id || ''; }
+/** The output the sound actually goes to: the context's sink once it has one, else the chosen id. */
+function audioActualOutput() {
+  const ctx = eng.ctx;
+  if (ctx && typeof ctx.sinkId === 'string') return ctx.sinkId;
+  return audioDev.output || '';
+}
+/** True on phones and tablets, so "Playing through" can say this device's speaker vs. computer speakers. */
+function audioIsMobile() {
+  const ua = navigator.userAgent || '';
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+}
 function audioWatch(onChange) {
   const md = navigator.mediaDevices;
   if (!md || !md.addEventListener) return;
