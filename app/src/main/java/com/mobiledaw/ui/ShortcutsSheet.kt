@@ -31,6 +31,7 @@ private val SECTIONS: List<Pair<String, List<Pair<String, String>>>> = listOf(
     "Anywhere" to listOf(
         "Space" to "Play / stop",
         "L" to "Switch between pattern and song",
+        "T (tap on the beat)" to "Tap tempo: sets the BPM",
         "F5 / F6 / F7 / F9" to "Playlist, Rack, Piano roll, Mixer",
         "1 2 3 4" to "Same screens, in tab order",
         "Ctrl+Z" to "Undo",

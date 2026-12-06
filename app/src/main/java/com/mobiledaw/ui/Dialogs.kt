@@ -30,6 +30,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -281,6 +288,61 @@ private fun DangerAction(label: String, onClick: () -> Unit) {
     }
 }
 
+/**
+ * Tap tempo: tap along to the beat and the BPM follows from the second tap. It reacts on touch
+ * down (not on release) so the timing is the finger's, and a 2 second pause starts a new count.
+ */
+@Composable
+private fun TapTempoButton(vm: DawViewModel) {
+    var flash by remember { mutableStateOf(0) }
+    // Each opening starts a fresh count.
+    androidx.compose.runtime.LaunchedEffect(Unit) { vm.resetTapTempo() }
+    // After the reset pause the hint goes back to its start text.
+    androidx.compose.runtime.LaunchedEffect(flash) {
+        if (flash == 0) return@LaunchedEffect
+        kotlinx.coroutines.delay(com.mobiledaw.model.TapTempo.RESET_MS)
+        vm.resetTapTempo()
+    }
+    val taps = vm.tapCount
+    val tapping = taps > 0
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(50))
+                .background(if (tapping) DawColors.Accent else DawColors.Chip)
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        awaitFirstDown()
+                        vm.tapTempo()
+                        flash++
+                    }
+                }
+                .semantics { role = Role.Button; contentDescription = "Tap tempo" }
+                .padding(vertical = 14.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                "TAP",
+                fontSize = 15.sp,
+                letterSpacing = 3.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (tapping) androidx.compose.ui.graphics.Color.White else DawColors.Ink,
+            )
+        }
+        Text(
+            when {
+                taps == 0 -> "Tap along to the beat to set the tempo" + if (Desktop.active) " (or press T)" else ""
+                taps == 1 -> "Keep tapping…"
+                else -> "$taps taps · ${vm.project.bpm} BPM"
+            },
+            fontSize = 11.sp,
+            color = DawColors.Muted,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TempoKeyDialog(vm: DawViewModel, onDismiss: () -> Unit) {
@@ -297,6 +359,8 @@ fun TempoKeyDialog(vm: DawViewModel, onDismiss: () -> Unit) {
             )
             TextAction("+") { vm.setBpm(p.bpm + 1) }
         }
+        Spacer(Modifier.height(8.dp))
+        TapTempoButton(vm)
         Slider(
             value = p.bpm.toFloat(),
             onValueChange = { vm.setBpm(it.toInt()) },

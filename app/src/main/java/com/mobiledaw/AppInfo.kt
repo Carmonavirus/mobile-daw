@@ -26,6 +26,13 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.4", "2026-12-06T12:30:00Z",
+            listOf(
+                "Tap tempo: tap the BPM at the top, then tap the TAP button along to the beat. From the second tap the project's tempo follows your tapping (averaged over the last few taps, rounded to a whole BPM, 40 to 240). Stop for 2 seconds and the next tap starts a fresh count.",
+                "On a PC or laptop, press T on the beat anywhere in the app to tap the tempo.",
+            ),
+        ),
+        Release(
             "0.12.3", "2026-12-06T02:00:00Z",
             listOf(
                 "Transfer by QR: move a project between your phone and your laptop (or any two devices) in one scan. On the laptop open Projects → Transfer by QR → Receive a project and a QR code appears; on the phone open Projects → Transfer by QR, tap the project and scan the code. The whole project arrives exactly as it is: every sound it uses (imported audio, recordings, kit samples, SoundFonts, SFZ instruments), the mixer, master, effects and all settings. It opens there as a new project, so nothing is overwritten.",
