@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.12", "2026-12-07T16:45:00Z",
+            listOf(
+                "Transfer by QR now asks which way first. On the phone: \"This phone → computer\" (pick a project, then scan the computer's code) or \"Computer → this phone\" (scan the computer's code and its project lands on your phone). On the computer the same two choices: \"This computer → phone\" (pick a project and show its code) or \"Phone → this computer\" (show a code to receive). Choose the same way round on both.",
+            ),
+        ),
+        Release(
             "0.12.11", "2026-12-06T14:20:00Z",
             listOf(
                 "Piano roll: tap the bar numbers along the top to pick where the song starts playing, like on the playlist. A blue marker shows the spot, Play starts there and Pause/Stop come back to it. Drag along the bar numbers to move it, tap bar 1 to go back to the beginning.",

@@ -99,7 +99,7 @@ private fun qrProbe(): String {
     fun q(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
     val st = when (val s = vm.qr) {
         null -> "\"state\":\"none\""
-        is DawViewModel.QrState.Menu -> "\"state\":\"menu\",\"forCode\":${s.forCode != null}"
+        is DawViewModel.QrState.Menu -> "\"state\":\"menu\",\"forCode\":${s.forCode != null},\"picking\":${s.picking}"
         is DawViewModel.QrState.Showing -> "\"state\":\"showing\",\"link\":${q(s.link)},\"role\":${q(s.role)}"
         is DawViewModel.QrState.Working -> "\"state\":\"working\",\"title\":${q(s.title)},\"progress\":${s.progress ?: -1f}"
         is DawViewModel.QrState.Done -> "\"state\":\"done\",\"title\":${q(s.title)},\"text\":${q(s.text)},\"ok\":${s.ok}"

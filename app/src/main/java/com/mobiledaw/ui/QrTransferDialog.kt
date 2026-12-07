@@ -46,61 +46,84 @@ fun QrTransferDialog(vm: DawViewModel) {
     val activity = LocalContext.current
     val canScan = vm.qrCanScan
     when (state) {
-        is QrState.Menu -> DawDialog(vm::closeQr, "Transfer by QR") {
+        is QrState.Menu -> DawDialog(vm::closeQr, if (state.picking) "Send which project?" else "Transfer by QR") {
             val scanning = canScan && !state.showCode
-            Text(
-                when {
-                    state.forCode != null -> "The other device is waiting for a project. Tap the one to send."
-                    scanning -> "Move a project to or from your laptop or another device. Everything comes along: " +
-                        "its sounds, mixer, master and effects. On the other device open Projects → Transfer by QR " +
-                        "so it shows a code, then pick here and scan it."
-                    else -> "Move a project to or from your phone. Everything comes along: its sounds, mixer, " +
-                        "master and effects. Pick here and a QR code appears; on the phone open Projects → " +
-                        "Transfer by QR and scan it."
-                },
-                fontSize = 14.sp,
-                color = DawColors.InkSoft,
-            )
-            Spacer(Modifier.height(14.dp))
-            Text("SEND A PROJECT", fontSize = 11.sp, letterSpacing = 2.sp, color = DawColors.Muted)
-            Spacer(Modifier.height(4.dp))
-            val names = remember { vm.savedProjects().sortedByDescending { vm.isCurrentProject(it) } }
-            LazyColumn(Modifier.heightIn(max = 240.dp)) {
-                items(names, key = { it }) { name ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { vm.qrSend(name, activity) }
-                            .padding(horizontal = 4.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(Modifier.size(6.dp).clip(CircleShape).background(if (vm.isCurrentProject(name)) DawColors.Ink else DawColors.Line))
-                        Spacer(Modifier.size(10.dp))
-                        Text(name, fontSize = 15.sp, color = DawColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        Text(if (scanning || state.forCode != null) "Send" else "Show code", fontSize = 13.sp, color = DawColors.Ink, fontWeight = FontWeight.Medium)
-                    }
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (state.forCode == null) TextAction("Receive a project", strong = true) { vm.qrReceive(activity) }
-                TextAction("Cancel") { vm.closeQr() }
-            }
-            if (canScan && state.forCode == null) {
-                Spacer(Modifier.height(10.dp))
+            // The phone app says phone/computer from the phone's side, the web app from the computer's.
+            val here = if (canScan) "this phone" else "this computer"
+            val there = if (canScan) "computer" else "phone"
+            if (!state.picking) {
                 Text(
-                    if (state.showCode) "Scan the other device's code instead" else "Other device can't scan? Show a code here instead",
+                    "Which way? The whole project goes across: its sounds, mixer, master and effects. " +
+                        "It opens as a new project, so nothing is overwritten.",
+                    fontSize = 14.sp,
+                    color = DawColors.InkSoft,
+                )
+                Spacer(Modifier.height(14.dp))
+                DirectionChoice(
+                    "${here.replaceFirstChar { it.uppercase() }} → $there",
+                    "Send a project from here to your $there.",
+                ) { vm.setQrPicking(true) }
+                Spacer(Modifier.height(8.dp))
+                DirectionChoice(
+                    "${there.replaceFirstChar { it.uppercase() }} → $here",
+                    "Get a project from your $there onto this ${if (canScan) "phone" else "computer"}.",
+                ) { vm.qrReceive(activity) }
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    if (scanning) "You'll scan the QR code the $there shows (on it: Projects → Transfer by QR, choose the same way round)."
+                    else "A QR code appears here. On the $there open Projects → Transfer by QR, choose the same way round and scan it.",
                     fontSize = 13.sp,
                     color = DawColors.Muted,
-                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { vm.setQrShowCode(!state.showCode) }.padding(vertical = 6.dp),
                 )
+                Spacer(Modifier.height(12.dp))
+                TextAction("Cancel") { vm.closeQr() }
+                if (canScan) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        if (state.showCode) "Scan the other device's code instead" else "Other device can't scan? Show a code here instead",
+                        fontSize = 13.sp,
+                        color = DawColors.Muted,
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { vm.setQrShowCode(!state.showCode) }.padding(vertical = 6.dp),
+                    )
+                }
+            } else {
+                Text(
+                    if (state.forCode != null) "The other device is waiting for a project. Tap the one to send."
+                    else if (scanning) "Tap the project, then scan the code your $there shows."
+                    else "Tap the project and a QR code appears for your $there to scan.",
+                    fontSize = 14.sp,
+                    color = DawColors.InkSoft,
+                )
+                Spacer(Modifier.height(10.dp))
+                val names = remember { vm.savedProjects().sortedByDescending { vm.isCurrentProject(it) } }
+                LazyColumn(Modifier.heightIn(max = 280.dp)) {
+                    items(names, key = { it }) { name ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { vm.qrSend(name, activity) }
+                                .padding(horizontal = 4.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(Modifier.size(6.dp).clip(CircleShape).background(if (vm.isCurrentProject(name)) DawColors.Ink else DawColors.Line))
+                            Spacer(Modifier.size(10.dp))
+                            Text(name, fontSize = 15.sp, color = DawColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            Text(if (scanning || state.forCode != null) "Send" else "Show code", fontSize = 13.sp, color = DawColors.Ink, fontWeight = FontWeight.Medium)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (state.forCode == null) TextAction("Back") { vm.setQrPicking(false) }
+                    TextAction("Cancel") { vm.closeQr() }
+                }
             }
         }
         is QrState.Showing -> DawDialog(vm::closeQr, if (state.role == "send") "Send \"${state.project ?: "project"}\"" else "Receive a project") {
             Text(
-                if (state.role == "send") "On the other device open Mobile DAW → Projects → Transfer by QR → Receive a project, and scan this code."
-                else "On your phone open Mobile DAW → Projects → Transfer by QR, tap the project to send, and scan this code.",
+                if (state.role == "send") "On ${if (canScan) "the other phone" else "your phone"} open Mobile DAW → Projects → Transfer by QR → \"Computer → this phone\", and scan this code."
+                else "On ${if (canScan) "the other phone" else "your phone"} open Mobile DAW → Projects → Transfer by QR → \"This phone → computer\", tap the project and scan this code.",
                 fontSize = 14.sp,
                 color = DawColors.InkSoft,
             )
@@ -140,6 +163,23 @@ fun QrTransferDialog(vm: DawViewModel) {
     }
     // The connection lives in the dialog while it's open (a hidden WebView on the phone).
     vm.QrEngine()
+}
+
+/** One way round, as a big tappable card: "This phone → computer". */
+@Composable
+private fun DirectionChoice(title: String, detail: String, onClick: () -> Unit) {
+    androidx.compose.foundation.layout.Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(DawColors.Chip)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Text(title, fontSize = 16.sp, color = DawColors.Ink, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(2.dp))
+        Text(detail, fontSize = 13.sp, color = DawColors.InkSoft)
+    }
 }
 
 /** Black modules on white with the standard quiet border, so any scanner reads it. */
