@@ -3495,7 +3495,7 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
      */
     sealed interface QrState {
         /** Pick a project to send, or Receive. [forCode]: a scanned code waiting for a project. */
-        data class Menu(val showCode: Boolean = false, val forCode: String? = null) : QrState
+        data class Menu(val showCode: Boolean = false, val forCode: String? = null, val picking: Boolean = false) : QrState
         /** This device shows [code] and waits. [role] is what this device does: "send" or "receive". */
         data class Showing(val code: String, val role: String, val project: String?) : QrState {
             val link: String get() = com.mobiledaw.transfer.qrLink(code, role)
@@ -3529,6 +3529,12 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         saveNow()
         qrStop()
         qr = QrState.Menu()
+    }
+
+    /** "Which way?" answered with send (true: pick a project next) or back to the choice. */
+    fun setQrPicking(picking: Boolean) {
+        val m = qr as? QrState.Menu ?: return
+        qr = m.copy(picking = picking)
     }
 
     fun setQrShowCode(show: Boolean) {
@@ -3610,8 +3616,8 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
                             if (theirRole == role) {
                                 qr = QrState.Done(
                                     "Both devices want to ${if (role == "send") "send" else "receive"}",
-                                    if (role == "send") "That code is for sending a project from the other device. On it, choose Receive a project instead, then scan again."
-                                    else "That code is waiting for a project, so pick the project to send on this device instead.",
+                                    if (role == "send") "The other device is set to send too. To get its project, choose \"Computer → this phone\" here and scan again. To send yours, choose \"Phone → this computer\" over there."
+                                    else "The other device is waiting to receive a project. Choose \"This phone → computer\" here, pick the project and scan again.",
                                     false,
                                 )
                             } else go(code)
@@ -3644,7 +3650,7 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
             qr = QrState.Working("Connecting", "Linking up with the other device…")
         } else {
             // The other device waits for a project: pick which one.
-            qr = QrState.Menu(forCode = code)
+            qr = QrState.Menu(forCode = code, picking = true)
         }
     }
 

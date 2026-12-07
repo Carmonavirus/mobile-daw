@@ -96,7 +96,7 @@ try {
 
   await phone.evaluate((link) => window.dawQr.scanned(link), l.link);
   const pm = await qr(phone);
-  check(pm.state === 'menu' && pm.forCode, 'scanning a receive code asks the phone which project to send');
+  check(pm.state === 'menu' && pm.forCode && pm.picking, 'scanning a receive code goes straight to picking the project to send');
   await phone.evaluate((name) => window.dawQr.send(name), phoneBeat.open);
 
   l = await waitQr(laptop, 'done', 60000);

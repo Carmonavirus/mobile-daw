@@ -141,8 +141,8 @@
         if ((m.v | 0) > VERSION) { r.fail('The other device has a newer Mobile DAW. Update this one first.'); return; }
         if (m.role === r.opts.role) {
           r.fail(m.role === 'send'
-            ? 'Both devices are set to send. On one of them choose Receive instead.'
-            : 'Both devices are set to receive. On the device with the project, choose Send.');
+            ? 'Both devices are set to send. On one of them, start again and choose the other way round.'
+            : 'Both devices are set to receive. On the device with the project, start again and choose to send from it.');
           send(r, { t: 'bye' });
           return;
         }
