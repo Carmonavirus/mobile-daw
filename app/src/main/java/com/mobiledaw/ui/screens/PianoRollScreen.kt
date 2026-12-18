@@ -130,7 +130,7 @@ fun PianoRollScreen(vm: DawViewModel, showPatternBar: Boolean = true) {
         // clipToBounds stops any note/label drawing from spilling up over the track chips.
         Box(Modifier.weight(1f).fillMaxWidth()) {
             PianoRollCanvas(vm, Modifier.fillMaxSize().clipToBounds())
-            // Short confirmation for Loop / Copy / Paste.
+            // Short confirmation for Copy to next bars / Copy / Paste.
             vm.pianoNotice?.let { text ->
                 Text(
                     text,
@@ -180,8 +180,8 @@ fun PianoRollScreen(vm: DawViewModel, showPatternBar: Boolean = true) {
             }
             DawChip("Chords", selected = false, dotColor = DawColors.Note) { vm.openChordGen() }
             DawChip("Chop", selected = false, dotColor = DawColors.Note) { vm.openChopGen() }
-            // Loop: repeat the 4 bars holding the notes into the next 4 bars.
-            DawChip("Loop bars", selected = false, dotColor = null) { vm.loopBars() }
+            // Copy to next bars: repeat the bars holding the notes into the empty bars after them.
+            DawChip("Copy to next bars", selected = false, dotColor = null) { vm.copyToNextBars() }
             // Copy this sound's notes, then pick another sound above and Paste.
             DawChip("Copy", selected = false, dotColor = null) { vm.copyNotes() }
             vm.noteClipboard?.let {

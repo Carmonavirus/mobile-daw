@@ -2330,36 +2330,30 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * "Loop bars": copies the 4-bar block holding the channel's last notes into the next 4 bars.
-     * Notes in bars 1–2 copy bars 1–4 into 5–8; pressing again copies 5–8 into 9–12. The pattern
-     * grows when the copy needs more bars (up to 16).
+     * "Copy to next bars": repeats the bars that hold the channel's notes (bar 1 up to the bar
+     * with the last note) into the empty bars after them, up to the pattern's end. Grows the
+     * pattern only when the notes already reach its last bar. One undo step.
      */
-    fun loopBars() {
+    fun copyToNextBars() {
         val ch = selectedChannel ?: return
-        val notes = selectedPattern.notesFor(ch.id).filter { it.start < selectedPattern.lengthTicks }
-        if (notes.isEmpty()) {
-            showPianoNotice("Place some notes first, then loop them")
+        val pat = selectedPattern
+        val result = com.mobiledaw.model.copyToNextBars(pat.notesFor(ch.id), pat.bars)
+        if (result == null) {
+            showPianoNotice(
+                if (pat.notesFor(ch.id).none { it.start < pat.lengthTicks }) "Place some notes first, then copy them to the next bars"
+                else "No room: a pattern holds up to ${com.mobiledaw.model.MAX_BARS} bars",
+            )
             return
         }
-        val block = LOOP_BLOCK_BARS * TICKS_PER_BAR
-        val from = (notes.maxOf { it.start } / block) * block
-        val to = from + block
-        val end = to + block
-        val neededBars = end / TICKS_PER_BAR
-        if (neededBars > com.mobiledaw.model.MAX_BARS) {
-            showPianoNotice("No room: a pattern holds up to ${com.mobiledaw.model.MAX_BARS} bars")
-            return
-        }
-        val copies = notes.filter { it.start in from until to }
-            .map { it.copy(start = it.start + block, length = minOf(it.length, end - (it.start + block))) }
         pianoCheckpoint(ch.id)
-        updatePattern(selectedPatternId) { pat ->
-            val kept = pat.notesFor(ch.id).filter { it.start !in to until end }
-            pat.copy(bars = maxOf(pat.bars, neededBars), notes = pat.notes + (ch.id to (kept + copies)))
+        updatePattern(selectedPatternId) { p ->
+            p.copy(bars = result.bars, notes = p.notes + (ch.id to result.notes))
         }
         pianoSealTop()
-        val bar = { t: Int -> t / TICKS_PER_BAR }
-        showPianoNotice("Bars ${bar(from) + 1}–${bar(to)} looped into bars ${bar(to) + 1}–${bar(end)}")
+        val used = if (result.usedBars == 1) "Bar 1" else "Bars 1–${result.usedBars}"
+        val into = if (result.usedBars + 1 == result.filledTo) "bar ${result.filledTo}" else "bars ${result.usedBars + 1}–${result.filledTo}"
+        val grew = if (result.bars > pat.bars) " (pattern is now ${result.bars} bars)" else ""
+        showPianoNotice("$used copied into $into$grew")
     }
 
     // ---------------------------------------------------------------- piano roll undo / redo
@@ -4162,8 +4156,6 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         const val WAVE_FLOOR_DB = 48f
         private const val MAX_PIANO_UNDO = 100
         private const val CHOP_PEAKS = 240
-        /** "Loop bars" always works in blocks of this many bars. */
-        private const val LOOP_BLOCK_BARS = 4
         const val RECORDINGS_DIR = "recordings"
         /** Download/Mobile DAW/<this>: where "Save to Downloads" puts a shared project. */
         const val SHARED_PROJECTS_FOLDER = "Shared projects"
