@@ -164,6 +164,10 @@ JNIEXPORT void JNICALL Java_com_mobiledaw_audio_NativeEngine_seek(JNIEnv*, jobje
     engine()->core().seek(static_cast<int64_t>(tick));
 }
 
+JNIEXPORT void JNICALL Java_com_mobiledaw_audio_NativeEngine_setLoopRange(JNIEnv*, jobject, jlong start, jlong end) {
+    engine()->core().setLoopRange(static_cast<int64_t>(start), static_cast<int64_t>(end));
+}
+
 JNIEXPORT void JNICALL Java_com_mobiledaw_audio_NativeEngine_audition(JNIEnv*, jobject) {
     engine()->core().audition();
 }

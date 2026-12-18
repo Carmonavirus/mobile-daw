@@ -864,7 +864,19 @@ void Core::renderBlock(float* out, int frames, bool withClick) {
                     tickFraction_ = 0.0;
                     break;
                 }
-                if (tick_ >= current_->loopTicks) {
+                const int64_t regionStart = loopStart_.load();
+                const int64_t regionEnd = loopEnd_.load();
+                if (regionStart >= 0 && regionEnd > regionStart && !stopAtEnd_.load() &&
+                    (tick_ == regionEnd || tick_ >= current_->loopTicks)) {
+                    // Loop region: cut what's sounding (a clip running past the end would
+                    // otherwise play over its own restart) and go back to the region's start.
+                    // Played from past the region, it runs to the song's end first.
+                    const double fraction = tickFraction_;
+                    releaseAll();
+                    jumpTo(regionStart);
+                    tickFraction_ = fraction;
+                    resumeLongSamples();
+                } else if (tick_ >= current_->loopTicks) {
                     tick_ = 0;
                     eventIndex_ = 0;
                 }

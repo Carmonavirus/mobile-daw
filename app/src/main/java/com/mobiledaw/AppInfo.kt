@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.13", "2026-12-18T10:00:00Z",
+            listOf(
+                "Playlist loop region: drag along the bar numbers to select bars, and the song loops there. Play starts at the region's start and jumps back to it at the end (audio clips pick up mid-way, in time). The Loop chip next to the tools shows the bars; tap it to stop looping. A tap on the bar numbers still moves the playhead.",
+            ),
+        ),
+        Release(
             "0.12.12", "2026-12-07T16:45:00Z",
             listOf(
                 "Transfer by QR now asks which way first. On the phone: \"This phone → computer\" (pick a project, then scan the computer's code) or \"Computer → this phone\" (scan the computer's code and its project lands on your phone). On the computer the same two choices: \"This computer → phone\" (pick a project and show its code) or \"Phone → this computer\" (show a code to receive). Choose the same way round on both.",
