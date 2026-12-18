@@ -26,9 +26,15 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
-            "0.12.15", "2026-12-18T10:10:00Z",
+            "0.12.14", "2026-12-18T10:10:00Z",
             listOf(
                 "Channel rack: hold your finger on the steps and a magnifier pops up above it, showing the nearby steps big with the one you're on outlined (and which bar, beat and step it is). Slide to move it; when lots of bars are shown it moves at half speed so you can land on the exact step. Let go to add or remove that step, or slide well up or down off the row to cancel. A quick tap still adds/removes straight away.",
+            ),
+        ),
+        Release(
+            "0.12.13", "2026-12-18T09:50:00Z",
+            listOf(
+                "Channel rack: the channel menu's \"Loop pattern to 8 bars\" is now \"Repeat bar 1 to all bars\". It copies that channel's steps in bar 1 (say a clap on beat 2) into every other bar of the pattern, in the same spots. The pattern stays the same length, other channels aren't touched, and Undo brings back what was there.",
             ),
         ),
         Release(

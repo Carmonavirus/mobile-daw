@@ -934,6 +934,20 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Copies a channel's steps in bar 1 into every other bar of the selected pattern, in the same
+     * spots, without making the pattern longer. Can be undone from the Undo bar.
+     */
+    fun repeatFirstBar(channel: Channel) {
+        val before = project
+        val bars = selectedPattern.bars
+        updateNotes(channel.id) { com.mobiledaw.model.repeatFirstBar(it, bars) }
+        if (project != before) {
+            undoSnapshot = before
+            undoLabel = "Repeated bar 1 of ${channel.name}"
+        }
+    }
+
     /** Doubles the selected pattern by copying its bars after themselves (4 bars -> 8). */
     fun loopPattern() = updatePattern(selectedPatternId) { pat ->
         if (pat.bars * 2 > com.mobiledaw.model.MAX_BARS) return@updatePattern pat
