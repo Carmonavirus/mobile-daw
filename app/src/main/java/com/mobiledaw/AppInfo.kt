@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.15", "2026-12-18T10:10:00Z",
+            listOf(
+                "Channel rack: hold your finger on the steps and a magnifier pops up above it, showing the nearby steps big with the one you're on outlined (and which bar, beat and step it is). Slide to move it; when lots of bars are shown it moves at half speed so you can land on the exact step. Let go to add or remove that step, or slide well up or down off the row to cancel. A quick tap still adds/removes straight away.",
+            ),
+        ),
+        Release(
             "0.12.12", "2026-12-07T16:45:00Z",
             listOf(
                 "Transfer by QR now asks which way first. On the phone: \"This phone → computer\" (pick a project, then scan the computer's code) or \"Computer → this phone\" (scan the computer's code and its project lands on your phone). On the computer the same two choices: \"This computer → phone\" (pick a project and show its code) or \"Phone → this computer\" (show a code to receive). Choose the same way round on both.",

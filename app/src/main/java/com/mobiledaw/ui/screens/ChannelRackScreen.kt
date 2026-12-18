@@ -685,28 +685,23 @@ private fun ChannelRow(
         }
         Spacer(Modifier.height(10.dp))
         // The steps of the bar(s) currently shown. Swiping (to page bars) is handled by the
-        // whole rack area, so the steps just handle taps.
+        // whole rack area; the strip handles taps, and a held finger opens a magnifier.
         // With several bars shown the cells shrink to fit and bars get a small gap between them.
-        val gap = if (shown == 1) 3.dp else if (shown == 2) 2.dp else 1.dp
-        Row(horizontalArrangement = Arrangement.spacedBy(if (shown == 1) 3.dp else 6.dp)) {
-            for (b in page until page + shown) {
-                if (b >= bars) {
-                    Spacer(Modifier.weight(1f))
-                    continue
-                }
-                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    for (col in 0 until STEPS_PER_BAR) {
-                        val step = b * STEPS_PER_BAR + col
-                        StepCell(
-                            on = step in activeSteps,
-                            beatShade = (col / 4) % 2 == 1,
-                            playing = step == currentStep,
-                            compact = shown > 1,
-                            modifier = Modifier.weight(1f),
-                        ) { vm.toggleStep(channel, step) }
-                    }
-                }
-            }
+        com.mobiledaw.ui.StepStrip(
+            page = page,
+            shown = shown,
+            bars = bars,
+            activeSteps = activeSteps,
+            currentStep = currentStep,
+            onToggle = { step -> vm.toggleStep(channel, step) },
+        ) { step, col, modifier ->
+            StepCell(
+                on = step in activeSteps,
+                beatShade = (col / 4) % 2 == 1,
+                playing = step == currentStep,
+                compact = shown > 1,
+                modifier = modifier,
+            ) { vm.toggleStep(channel, step) }
         }
     }
 }
@@ -727,9 +722,8 @@ private fun StepCell(on: Boolean, beatShade: Boolean, playing: Boolean, compact:
                 },
             )
             .border(1.dp, if (playing) DawColors.Accent else Color.Transparent, shape)
-            // Mouse: right click clears a step, FL-style.
-            .onRightClick { if (on) onClick() }
-            .clickable(onClick = onClick),
+            // Mouse: right click clears a step, FL-style. Taps and holds are handled by StepStrip.
+            .onRightClick { if (on) onClick() },
     )
 }
 
