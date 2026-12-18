@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -918,21 +919,31 @@ fun PlaylistScreen(vm: DawViewModel) {
 /** FL-style tools between the rows and the play bar, plus the snap grid. */
 @Composable
 private fun PlaylistToolBar(vm: DawViewModel) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        ToolButton("Pencil", vm.playlistTool == PlaylistTool.PENCIL, { vm.playlistTool = PlaylistTool.PENCIL }) { c -> drawPencil(c) }
-        ToolButton("Cut", vm.playlistTool == PlaylistTool.CUT, { vm.playlistTool = PlaylistTool.CUT }) { c -> drawScissors(c) }
-        ToolButton("Mute", vm.playlistTool == PlaylistTool.MUTE, { vm.playlistTool = PlaylistTool.MUTE }) { c -> drawMuted(c) }
-        LoopChip(vm)
-        Spacer(Modifier.weight(1f))
-        Segmented(
-            options = listOf(TICKS_PER_BAR to "Bar", TICKS_PER_BEAT to "Beat", TICKS_PER_STEP to "Step", 1 to "Free"),
-            selected = vm.playlistSnap,
-            onSelect = { vm.playlistSnap = it },
-        )
+    // On narrow phones the four tools plus the snap picker don't fit, so the row scrolls sideways
+    // instead of squeezing the picker (which made its labels wrap into a tall pill). On wide
+    // screens it still fills the width with the picker pushed to the right.
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier
+                .horizontalScroll(rememberScrollState())
+                .widthIn(min = maxWidth)
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ToolButton("Pencil", vm.playlistTool == PlaylistTool.PENCIL, { vm.playlistTool = PlaylistTool.PENCIL }) { c -> drawPencil(c) }
+                ToolButton("Cut", vm.playlistTool == PlaylistTool.CUT, { vm.playlistTool = PlaylistTool.CUT }) { c -> drawScissors(c) }
+                ToolButton("Mute", vm.playlistTool == PlaylistTool.MUTE, { vm.playlistTool = PlaylistTool.MUTE }) { c -> drawMuted(c) }
+                LoopChip(vm)
+            }
+            Segmented(
+                options = listOf(TICKS_PER_BAR to "Bar", TICKS_PER_BEAT to "Beat", TICKS_PER_STEP to "Step", 1 to "Free"),
+                selected = vm.playlistSnap,
+                onSelect = { vm.playlistSnap = it },
+                modifier = Modifier.padding(start = 8.dp),
+            )
+        }
     }
 }
 
