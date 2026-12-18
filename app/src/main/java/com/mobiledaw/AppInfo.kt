@@ -26,9 +26,15 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
-            "0.12.13", "2026-12-18T10:00:00Z",
+            "0.12.14", "2026-12-18T10:00:00Z",
             listOf(
                 "Playlist loop region: drag along the bar numbers to select bars, and the song loops there. Play starts at the region's start and jumps back to it at the end (audio clips pick up mid-way, in time). The Loop chip next to the tools shows the bars; tap it to stop looping. A tap on the bar numbers still moves the playhead.",
+            ),
+        ),
+        Release(
+            "0.12.13", "2026-12-18T09:50:00Z",
+            listOf(
+                "Channel rack: the channel menu's \"Loop pattern to 8 bars\" is now \"Repeat bar 1 to all bars\". It copies that channel's steps in bar 1 (say a clap on beat 2) into every other bar of the pattern, in the same spots. The pattern stays the same length, other channels aren't touched, and Undo brings back what was there.",
             ),
         ),
         Release(
