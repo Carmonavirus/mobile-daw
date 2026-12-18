@@ -1031,6 +1031,13 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         templates = templateStore.list()
     }
 
+    /** Renames a pattern; blank names are ignored. Its playlist clips show the new name. */
+    fun renamePattern(id: Long, name: String) {
+        val clean = name.trim().take(40)
+        if (clean.isEmpty()) return
+        updatePattern(id) { it.copy(name = clean) }
+    }
+
     fun deletePattern(id: Long) {
         if (project.patterns.size <= 1) return
         update { p -> p.copy(patterns = p.patterns.filter { it.id != id }, clips = p.clips.filter { it.patternId != id }) }

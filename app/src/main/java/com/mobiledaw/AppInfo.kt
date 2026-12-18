@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.18", "2026-12-18T10:55:00Z",
+            listOf(
+                "Rename patterns: tap the selected pattern chip (above the channel rack or piano roll) and pick Rename pattern. You can also tap a pattern clip on the playlist and tap its name or Rename. The new name shows on the chip and on every playlist clip of that pattern.",
+            ),
+        ),
+        Release(
             "0.12.16", "2026-12-18T10:20:00Z",
             listOf(
                 "Piano roll: \"Loop bars\" is now \"Copy to next bars\". It takes the bars your notes are in (say kicks in bars 1–4) and copies them into the empty bars after them, up to the end of the pattern (bars 5–8 of an 8-bar pattern; with notes in bars 1–2 they repeat into 3–4, 5–6 and 7–8). The pattern only gets longer when your notes already reach its last bar. A message says which bars went where, and Undo takes it back.",

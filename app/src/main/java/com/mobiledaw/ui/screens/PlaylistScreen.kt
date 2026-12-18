@@ -1294,7 +1294,7 @@ private fun PatternClipWindow(vm: DawViewModel, index: Int, onDismiss: () -> Uni
         LaunchedEffect(Unit) { onDismiss() }
         return
     }
-    ClipWindowFrame(pattern.name, onDismiss) {
+    ClipWindowFrame(pattern.name, onDismiss, onRename = { name -> vm.renamePattern(pattern.id, name) }) {
         val bars = vm.project.clipLength(clip).toFloat() / TICKS_PER_BAR
         Text(
             "Plays %s of %d bar%s. Drag the round handles to change that.".format(
