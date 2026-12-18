@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.13", "2026-12-18T09:50:00Z",
+            listOf(
+                "Channel rack: the channel menu's \"Loop pattern to 8 bars\" is now \"Repeat bar 1 to all bars\". It copies that channel's steps in bar 1 (say a clap on beat 2) into every other bar of the pattern, in the same spots. The pattern stays the same length, other channels aren't touched, and Undo brings back what was there.",
+            ),
+        ),
+        Release(
             "0.12.12", "2026-12-07T16:45:00Z",
             listOf(
                 "Transfer by QR now asks which way first. On the phone: \"This phone → computer\" (pick a project, then scan the computer's code) or \"Computer → this phone\" (scan the computer's code and its project lands on your phone). On the computer the same two choices: \"This computer → phone\" (pick a project and show its code) or \"Phone → this computer\" (show a code to receive). Choose the same way round on both.",

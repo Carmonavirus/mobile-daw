@@ -667,10 +667,10 @@ private fun ChannelRow(
                         vm.clearSteps(channel)
                     })
                     val patBars = vm.selectedPattern.bars
-                    if (patBars * 2 <= MAX_BARS) {
-                        DropdownMenuItem(text = { Text("Loop pattern to ${patBars * 2} bars") }, onClick = {
+                    if (patBars > 1) {
+                        DropdownMenuItem(text = { Text("Repeat bar 1 to all $patBars bars") }, onClick = {
                             menu = false
-                            vm.loopPattern()
+                            vm.repeatFirstBar(channel)
                         })
                     }
                     DropdownMenuItem(text = { Text("Delete channel", color = DawColors.Mute) }, onClick = {
