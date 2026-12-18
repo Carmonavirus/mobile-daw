@@ -58,6 +58,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -281,6 +282,8 @@ fun PlaylistScreen(vm: DawViewModel) {
     var dragPattern by remember { mutableStateOf<Pair<Int, Clip>?>(null) }
     // Cut tool held on a clip: the row and tick where the cut will land when the finger lifts.
     var cutPreview by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    // A drag along the bar numbers: the loop region it will select when the finger lifts.
+    var loopDrag by remember { mutableStateOf<IntRange?>(null) }
     // The clip whose window is open.
     var openAudioId by remember { mutableStateOf<Long?>(null) }
     var openPatternIndex by remember { mutableStateOf<Int?>(null) }
@@ -535,6 +538,37 @@ fun PlaylistScreen(vm: DawViewModel) {
                                     }
                                 }
 
+                                if (down.position.y < g.header) {
+                                    // Bar numbers: a tap moves the playhead, a drag sideways selects
+                                    // the bars to loop (from where the finger went down to where it lifts).
+                                    var dragging = false
+                                    var lifted = false
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        if (event.changes.count { it.pressed } > 1) break // pinch zoom
+                                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                        if (!change.pressed) {
+                                            lifted = true
+                                            break
+                                        }
+                                        if (!dragging && kotlin.math.abs(change.position.x - down.position.x) > viewConfiguration.touchSlop) {
+                                            dragging = true
+                                        }
+                                        if (dragging) {
+                                            change.consume()
+                                            loopDrag = vm.loopRegionFor(tick, g.tickAt(change.position.x))
+                                        }
+                                    }
+                                    val selected = loopDrag
+                                    loopDrag = null
+                                    if (lifted && dragging && selected != null) {
+                                        vm.setLoopRegion(selected.first, selected.last + 1)
+                                    } else if (lifted && !dragging) {
+                                        tap()
+                                    }
+                                    return@awaitEachGesture
+                                }
+
                                 if (tool == PlaylistTool.CUT && lane in 0 until rowCount && down.position.y >= g.header &&
                                     (vm.audioClipAt(lane, tick) != null || vm.patternClipAt(lane, tick) >= 0)
                                 ) {
@@ -686,6 +720,23 @@ fun PlaylistScreen(vm: DawViewModel) {
                             }
                             t += lineTicks
                         }
+                    }
+
+                    // Loop region (or the one being dragged out): a band in the bar numbers with
+                    // brackets at its ends, and a light tint down the rows.
+                    (loopDrag ?: vm.loopRegion.takeIf { vm.mode == PlayMode.SONG })?.let { region ->
+                        val left = g.x(region.first)
+                        val right = g.x(region.last + 1)
+                        val bottom = header + rows * lh
+                        val accent = DawColors.Accent
+                        drawRect(accent.copy(alpha = 0.07f), Offset(left, header), Size(right - left, bottom - header))
+                        drawRect(accent.copy(alpha = 0.28f), Offset(left, 0f), Size(right - left, header))
+                        val w = 2.dp.toPx()
+                        val tab = 6.dp.toPx()
+                        drawLine(accent, Offset(left + w / 2, 0f), Offset(left + w / 2, bottom), w)
+                        drawLine(accent, Offset(right - w / 2, 0f), Offset(right - w / 2, bottom), w)
+                        drawLine(accent, Offset(left, w / 2), Offset(left + tab, w / 2), w)
+                        drawLine(accent, Offset(right - tab, w / 2), Offset(right, w / 2), w)
                     }
 
                     // Pattern clips
@@ -875,6 +926,7 @@ private fun PlaylistToolBar(vm: DawViewModel) {
         ToolButton("Pencil", vm.playlistTool == PlaylistTool.PENCIL, { vm.playlistTool = PlaylistTool.PENCIL }) { c -> drawPencil(c) }
         ToolButton("Cut", vm.playlistTool == PlaylistTool.CUT, { vm.playlistTool = PlaylistTool.CUT }) { c -> drawScissors(c) }
         ToolButton("Mute", vm.playlistTool == PlaylistTool.MUTE, { vm.playlistTool = PlaylistTool.MUTE }) { c -> drawMuted(c) }
+        LoopChip(vm)
         Spacer(Modifier.weight(1f))
         Segmented(
             options = listOf(TICKS_PER_BAR to "Bar", TICKS_PER_BEAT to "Beat", TICKS_PER_STEP to "Step", 1 to "Free"),
@@ -882,6 +934,61 @@ private fun PlaylistToolBar(vm: DawViewModel) {
             onSelect = { vm.playlistSnap = it },
         )
     }
+}
+
+/**
+ * Shows the loop region's bars once one is selected (drag along the bar numbers); tap it to
+ * stop looping. Before that it's a hint that says how to make one.
+ */
+@Composable
+private fun LoopChip(vm: DawViewModel) {
+    val region = vm.loopRegion
+    val on = region != null && vm.mode == PlayMode.SONG
+    val label = if (region == null) "Loop" else {
+        val first = region.first / TICKS_PER_BAR + 1
+        val last = region.last / TICKS_PER_BAR + 1
+        if (first == last) "Bar $first ×" else "$first–$last ×"
+    }
+    var hint by remember { mutableStateOf(false) }
+    Box {
+        Column(
+            Modifier
+                .clip(RoundedCornerShape(12.dp))
+                .background(if (on) DawColors.AccentSoft else DawColors.Chip)
+                .clickable {
+                    if (region != null) vm.clearLoopRegion() else hint = true
+                }
+                .padding(horizontal = 10.dp, vertical = 5.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            val tint = DawColors.Ink
+            Canvas(Modifier.size(18.dp)) { drawLoop(if (on) DawColors.Accent else tint) }
+            Text(label, fontSize = 10.sp, color = tint, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
+        }
+        DropdownMenu(expanded = hint, onDismissRequest = { hint = false }) {
+            Text(
+                "Drag along the bar numbers to pick the bars to loop. Tap here again to stop looping.",
+                fontSize = 13.sp,
+                color = DawColors.Ink,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp).widthIn(max = 260.dp),
+            )
+        }
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawLoop(c: Color) {
+    val s = size.width
+    val stroke = 1.6.dp.toPx()
+    // Two arrows chasing each other round a rounded rectangle.
+    drawRoundRect(
+        c, Offset(s * 0.12f, s * 0.25f), Size(s * 0.76f, s * 0.5f),
+        CornerRadius(s * 0.25f), style = Stroke(stroke),
+    )
+    val head = s * 0.13f
+    drawLine(c, Offset(s * 0.5f, s * 0.25f), Offset(s * 0.5f - head, s * 0.25f - head), stroke, StrokeCap.Round)
+    drawLine(c, Offset(s * 0.5f, s * 0.25f), Offset(s * 0.5f - head, s * 0.25f + head), stroke, StrokeCap.Round)
+    drawLine(c, Offset(s * 0.5f, s * 0.75f), Offset(s * 0.5f + head, s * 0.75f - head), stroke, StrokeCap.Round)
+    drawLine(c, Offset(s * 0.5f, s * 0.75f), Offset(s * 0.5f + head, s * 0.75f + head), stroke, StrokeCap.Round)
 }
 
 @Composable

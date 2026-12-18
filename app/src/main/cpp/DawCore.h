@@ -169,6 +169,13 @@ public:
     // When on, playback stops at the end of the sequence instead of looping, and notes that are
     // still sounding ring out naturally (no release/fade), so a bounce keeps its tails.
     void setStopAtEnd(bool on) { stopAtEnd_.store(on); }
+    // Song loop region (the playlist's selected bars): when playback reaches `end`, or the end of
+    // the sequence, it jumps back to `start`. A negative start (or end <= start) turns it off.
+    // Ignored while exporting (stop-at-end), so a bounce always renders the whole song.
+    void setLoopRange(int64_t start, int64_t end) {
+        loopEnd_.store(end);
+        loopStart_.store(start);
+    }
     // When on, the bounce skips the master: no master effects, master volume 1 and no output
     // clipping (a float WAV keeps peaks above full scale). Used to render one playlist clip to
     // audio, which then plays back through the master like everything else.
@@ -259,6 +266,8 @@ private:
     std::atomic<int> channelCount_{0};
     std::atomic<int64_t> renderMask_{-1};
     std::atomic<bool> stopAtEnd_{false};
+    std::atomic<int64_t> loopStart_{-1};
+    std::atomic<int64_t> loopEnd_{-1};
     std::atomic<bool> bounceDry_{false};
     std::array<ChannelParams, kMaxChannels> params_;
 

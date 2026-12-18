@@ -24,6 +24,7 @@ object NativeEngine {
     fun setPlaying(playing: Boolean) { Engine.call(LIVE, "ne_setPlaying", playing) }
     fun panic() { Engine.call(LIVE, "ne_panic") }
     fun seek(tick: Long) { Engine.call(LIVE, "ne_seek", tick) }
+    fun setLoopRange(start: Long, end: Long) { Engine.call(LIVE, "ne_setLoopRange", start, end) }
     fun setBpm(bpm: Float) { Engine.call(BOTH, "ne_setBpm", bpm) }
     fun setMasterVolume(volume: Float) { Engine.call(BOTH, "ne_setMasterVolume", volume) }
     fun setChannelCount(count: Int) { Engine.call(BOTH, "ne_setChannelCount", count) }

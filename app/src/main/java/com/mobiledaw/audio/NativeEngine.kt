@@ -22,6 +22,8 @@ object NativeEngine {
     /** Stop all sound: stops playback and silences every voice, synth tail and audio clip at once. */
     external fun panic()
     external fun seek(tick: Long)
+    /** Song loop region: play jumps from [end] back to [start]. start < 0 turns it off. */
+    external fun setLoopRange(start: Long, end: Long)
     external fun setBpm(bpm: Float)
     external fun setMasterVolume(volume: Float)
     external fun setChannelCount(count: Int)
