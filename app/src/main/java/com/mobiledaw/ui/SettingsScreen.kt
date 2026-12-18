@@ -262,7 +262,7 @@ private val GUIDE = listOf(
         "⋯ on a channel" to "Rename, channel settings, change sound, fill, clear, loop, open piano roll, delete.",
         "Long-press a name" to "Same menu as the ⋯ button.",
         "‹  ›  and dots" to "Move between bars. + on the last bar adds one.",
-        "Tap a pattern" to "Select it. Tap it again for Save as template, Loop, Delete.",
+        "Tap a pattern" to "Select it. Tap it again for Rename, Save as template, Clone, Loop, Delete.",
         "+ next to patterns" to "New empty pattern, or one from a template.",
     ),
     "Sound library" to listOf(

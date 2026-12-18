@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
@@ -50,6 +52,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.sp
@@ -315,17 +318,19 @@ fun PatternBar(vm: DawViewModel) {
     }
 }
 
-/** Tap to select; tap the selected pattern again for its menu (save as template, delete). */
+/** Tap to select; tap the selected pattern again for its menu (rename, save as template, delete). */
 @Composable
 private fun PatternChip(vm: DawViewModel, pat: com.mobiledaw.model.Pattern, color: Color) {
     var menu by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf(false) }
     val selected = pat.id == vm.selectedPatternId
     Box {
         DawChip(pat.name, selected = selected, dotColor = color) {
             if (selected) menu = true else vm.selectPattern(pat.id)
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(text = { Text("Rename pattern") }, onClick = { menu = false; renaming = true })
             DropdownMenuItem(text = { Text("Save as template") }, onClick = { menu = false; saving = true })
             DropdownMenuItem(text = { Text("Clone pattern") }, onClick = { menu = false; vm.clonePattern(pat.id) })
             if (pat.bars * 2 <= MAX_BARS) {
@@ -338,6 +343,29 @@ private fun PatternChip(vm: DawViewModel, pat: com.mobiledaw.model.Pattern, colo
                 })
             }
         }
+    }
+    if (renaming) {
+        var name by remember { mutableStateOf(pat.name) }
+        val done = { vm.renamePattern(pat.id, name); renaming = false }
+        AlertDialog(
+            onDismissRequest = { renaming = false },
+            title = { Text("Rename pattern") },
+            text = {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it.take(40) },
+                    singleLine = true,
+                    label = { Text("Name") },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { done() }),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { done() }, enabled = name.isNotBlank()) { Text("Rename", color = DawColors.Ink) }
+            },
+            dismissButton = { TextButton(onClick = { renaming = false }) { Text("Cancel", color = DawColors.Muted) } },
+            containerColor = DawColors.Card,
+        )
     }
     if (saving) {
         var name by remember { mutableStateOf(pat.name) }
