@@ -76,7 +76,7 @@ fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> 
                     .clickable { onSelect(value) }
                     .padding(horizontal = 10.dp, vertical = 5.dp),
             ) {
-                Text(label, fontSize = 12.sp, color = if (on) DawColors.Ink else DawColors.Muted, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
+                Text(label, fontSize = 12.sp, color = if (on) DawColors.Ink else DawColors.Muted, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, softWrap = false)
             }
         }
     }
