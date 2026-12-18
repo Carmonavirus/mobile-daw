@@ -38,6 +38,7 @@ jobs:
         run: |
           # Built by engine-test/build.sh in the first step.
           cd engine-test && ./out/slicetest
+          ./out/looptest
       - name: Run the chord test (stacked notes all sound, on every instrument)
         run: |
           # Built by engine-test/build.sh in the first step; uses the SoundFont fetched there.

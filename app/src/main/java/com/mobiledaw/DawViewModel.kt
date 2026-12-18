@@ -425,6 +425,14 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
     /** Length of what is playing (the pattern or the whole song), in ticks. */
     var loopTicks by mutableIntStateOf(TICKS_PER_BAR)
         private set
+
+    /**
+     * The playlist's loop region in song ticks (start until end), or null for none. While it is
+     * set, song playback starts at its start and jumps back there at its end, FL-style.
+     */
+    var loopRegion by mutableStateOf<IntRange?>(null)
+        private set
+
     var levels by mutableStateOf(FloatArray(NativeEngine.MAX_CHANNELS + 1))
         private set
     var scope by mutableStateOf(FloatArray(SCOPE_BINS))
@@ -662,6 +670,7 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         else maxOf(compiled.loopTicks, takeStartTick + p.bpm * TICKS_PER_BEAT_PER_MINUTE * 5)
         NativeEngine.setSequence(compiled.events, loop)
         loopTicks = loop
+        syncLoopRange()
         syncMixer()
     }
 
@@ -803,6 +812,46 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         seekToTick(t)
     }
 
+    /**
+     * Selects the bars between [fromTick] and [toTick] (either order, snapped to the playlist's
+     * snap setting, at least one snap long) as the loop region, switches to song mode and moves
+     * the play start to the region's start.
+     */
+    fun setLoopRegion(fromTick: Int, toTick: Int) {
+        val region = loopRegionFor(fromTick, toTick) ?: return
+        switchMode(PlayMode.SONG)
+        loopRegion = region
+        syncLoopRange()
+        seekToTick(region.first)
+    }
+
+    /** The region a drag from [fromTick] to [toTick] would select (for the preview while dragging). */
+    fun loopRegionFor(fromTick: Int, toTick: Int): IntRange? {
+        val unit = maxOf(playlistSnap, TICKS_PER_STEP)
+        val a = minOf(fromTick, toTick).coerceAtLeast(0)
+        val b = maxOf(fromTick, toTick).coerceAtLeast(0)
+        val start = (a / unit) * unit
+        val end = maxOf(((b + unit - 1) / unit) * unit, start + unit)
+        return start until end
+    }
+
+    /** Removes the loop region: the song plays through to its end again. */
+    fun clearLoopRegion() {
+        if (loopRegion == null) return
+        loopRegion = null
+        syncLoopRange()
+    }
+
+    /** Tells the engine about the loop region (only in song mode, and never under a recording take). */
+    private fun syncLoopRange() {
+        val region = loopRegion
+        if (region != null && mode == PlayMode.SONG && takeState == TakeState.IDLE) {
+            NativeEngine.setLoopRange(region.first.toLong(), (region.last + 1).toLong())
+        } else {
+            NativeEngine.setLoopRange(-1, -1)
+        }
+    }
+
     private fun applyPlaying(value: Boolean) {
         if (value && !playing && !ensureAudio()) return
         playing = value
@@ -861,6 +910,9 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         mode = value
         playFromTick = 0
         syncEngine()
+        // Back in song mode with a loop region: play starts at the region again.
+        val region = loopRegion
+        if (value == PlayMode.SONG && region != null) seekToTick(region.first)
     }
 
     fun setBpm(bpm: Int) = update { it.copy(bpm = bpm.coerceIn(40, 240)) }
@@ -3335,6 +3387,7 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
     private fun showProject(loaded: Project) {
         applyPlaying(false)
         playFromTick = 0
+        loopRegion = null
         project = loaded
         selectedPatternId = loaded.patterns.first().id
         selectedChannelId = loaded.channels.firstOrNull()?.id ?: 0L
@@ -3369,6 +3422,7 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         clearPianoHistory()
         applyPlaying(false)
         playFromTick = 0
+        loopRegion = null
         val p = DemoProject.empty(store.uniqueName("New project"))
         project = p
         selectedPatternId = p.patterns.first().id

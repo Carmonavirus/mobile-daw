@@ -65,6 +65,9 @@ EXPORT const uint8_t* ne_result() { return gResult.data(); }
 EXPORT void ne_setPlaying(int on) { core().setPlaying(on != 0); }
 EXPORT void ne_panic() { core().panic(); }
 EXPORT void ne_seek(double tick) { core().seek(static_cast<int64_t>(tick)); }
+EXPORT void ne_setLoopRange(double start, double end) {
+    core().setLoopRange(static_cast<int64_t>(start), static_cast<int64_t>(end));
+}
 EXPORT void ne_setBpm(float bpm) { core().setBpm(bpm); }
 EXPORT void ne_setMasterVolume(float v) { core().setMasterVolume(v); }
 EXPORT void ne_setChannelCount(int n) { core().setChannelCount(n); }
