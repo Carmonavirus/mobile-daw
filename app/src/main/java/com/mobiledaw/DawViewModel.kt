@@ -425,6 +425,14 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
     /** Length of what is playing (the pattern or the whole song), in ticks. */
     var loopTicks by mutableIntStateOf(TICKS_PER_BAR)
         private set
+
+    /**
+     * The playlist's loop region in song ticks (start until end), or null for none. While it is
+     * set, song playback starts at its start and jumps back there at its end, FL-style.
+     */
+    var loopRegion by mutableStateOf<IntRange?>(null)
+        private set
+
     var levels by mutableStateOf(FloatArray(NativeEngine.MAX_CHANNELS + 1))
         private set
     var scope by mutableStateOf(FloatArray(SCOPE_BINS))
@@ -803,13 +811,6 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         }
         seekToTick(t)
     }
-
-    /**
-     * The playlist's loop region in song ticks (start until end), or null for none. While it is
-     * set, song playback starts at its start and jumps back there at its end, FL-style.
-     */
-    var loopRegion by mutableStateOf<IntRange?>(null)
-        private set
 
     /**
      * Selects the bars between [fromTick] and [toTick] (either order, snapped to the playlist's
