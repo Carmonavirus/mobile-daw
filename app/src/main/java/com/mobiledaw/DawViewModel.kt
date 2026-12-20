@@ -825,6 +825,20 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         seekToTick(region.first)
     }
 
+    /**
+     * Loops bars [firstBar] through [lastBar] (1-based, both included, either order), as typed
+     * into the Loop chip's panel. Bars are whole, whatever the playlist snap is.
+     */
+    fun setLoopBars(firstBar: Int, lastBar: Int) {
+        val a = minOf(firstBar, lastBar).coerceAtLeast(1)
+        val b = maxOf(firstBar, lastBar).coerceAtLeast(1)
+        val region = (a - 1) * TICKS_PER_BAR until b * TICKS_PER_BAR
+        switchMode(PlayMode.SONG)
+        loopRegion = region
+        syncLoopRange()
+        seekToTick(region.first)
+    }
+
     /** The region a drag from [fromTick] to [toTick] would select (for the preview while dragging). */
     fun loopRegionFor(fromTick: Int, toTick: Int): IntRange? {
         val unit = maxOf(playlistSnap, TICKS_PER_STEP)

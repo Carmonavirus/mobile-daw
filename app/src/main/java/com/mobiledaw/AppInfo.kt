@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.19", "2026-12-20T11:30:00Z",
+            listOf(
+                "Playlist loop: tap the Loop button and type the start bar and end bar to loop (both bars are included). Dragging along the bar numbers still works, and Stop looping is in the same panel.",
+            ),
+        ),
+        Release(
             "0.12.18", "2026-12-18T10:55:00Z",
             listOf(
                 "Rename patterns: tap the selected pattern chip (above the channel rack or piano roll) and pick Rename pattern. You can also tap a pattern clip on the playlist and tap its name or Rename. The new name shows on the chip and on every playlist clip of that pattern.",
