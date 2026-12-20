@@ -32,6 +32,13 @@ object AppInfo {
             ),
         ),
         Release(
+            "0.12.29", "2026-12-20T18:10:00Z",
+            listOf(
+                "The little soundwave next to Play now shows the notes playing in the song instead, named like the piano roll's keys: C4, G3, or a whole chord like C4  E4  G4, lowest first. It follows the pattern in PAT mode and every clip under the playhead in SONG mode.",
+                "Drums and chopped samples aren't listed, since their keys pick a sound rather than a pitch. Muted notes, muted channels and muted playlist rows are skipped. Between notes the last ones stay, dimmed.",
+            ),
+        ),
+        Release(
             "0.12.28", "2026-12-20T17:50:00Z",
             listOf(
                 "Make unique for audio clips, like FL Studio: tap a clip you cut from a bigger sample and choose Make unique. It gets its own sound with only the part it plays, so it can't be stretched back out into the rest. The original sample stays whole for every other clip.",
