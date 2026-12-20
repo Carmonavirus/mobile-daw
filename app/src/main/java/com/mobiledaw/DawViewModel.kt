@@ -195,6 +195,18 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         prefs.edit().putInt("rack_bars", rackBars).apply()
     }
 
+    /**
+     * Channel rack: hide channels that have notes in other patterns but none in the selected one,
+     * so the rack only lists what the pattern being edited uses (plus unused channels).
+     */
+    var rackHideOtherPatterns by mutableStateOf(prefs.getBoolean("rack_hide_other_patterns", false))
+        private set
+
+    fun changeRackHideOtherPatterns(hide: Boolean) {
+        rackHideOtherPatterns = hide
+        prefs.edit().putBoolean("rack_hide_other_patterns", hide).apply()
+    }
+
     /** Piano roll row labels: every note, or only notes in the project's key. */
     var labelAllNotes by mutableStateOf(prefs.getBoolean("label_all_notes", false))
         private set

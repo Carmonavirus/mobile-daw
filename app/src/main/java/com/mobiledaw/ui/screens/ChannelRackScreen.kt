@@ -123,8 +123,20 @@ fun ChannelRackScreen(vm: DawViewModel) {
                     )
                 }
             }
-            items(vm.project.channels, key = { it.id }) { channel ->
+            // Channels whose notes are only in other patterns; the Hide switch tucks them away.
+            val elsewhere = com.mobiledaw.model.channelsOnlyInOtherPatterns(vm.project, pattern.id)
+            val hiding = vm.rackHideOtherPatterns && elsewhere.isNotEmpty()
+            if (elsewhere.isNotEmpty()) {
+                item(key = "other-patterns-switch") {
+                    OtherPatternsSwitch(count = elsewhere.size, hiding = hiding) {
+                        vm.changeRackHideOtherPatterns(!vm.rackHideOtherPatterns)
+                    }
+                }
+            }
+            val listed = if (hiding) vm.project.channels.filter { it.id !in elsewhere } else vm.project.channels
+            items(listed, key = { it.id }) { channel ->
                 val index = vm.project.channels.indexOf(channel)
+                val others = com.mobiledaw.model.otherPatternsUsing(vm.project.patterns, pattern.id, channel.id)
                 ChannelRow(
                     vm = vm,
                     channel = channel,
@@ -135,6 +147,10 @@ fun ChannelRackScreen(vm: DawViewModel) {
                     shown = shown,
                     bars = pattern.bars,
                     currentStep = currentStep,
+                    otherPatterns = others.map { p ->
+                        val i = vm.project.patterns.indexOf(p)
+                        p.name to DawColors.PatternColors[i % DawColors.PatternColors.size]
+                    },
                     onChangeSound = { replaceId = channel.id; browsing = true },
                     onSettings = { settingsId = channel.id },
                     onRename = { renameId = channel.id },
@@ -573,6 +589,8 @@ private fun ChannelRow(
     shown: Int,
     bars: Int,
     currentStep: Int,
+    /** Other patterns this channel has notes in (name, chip colour), shown next to its name. */
+    otherPatterns: List<Pair<String, Color>>,
     onChangeSound: () -> Unit,
     onSettings: () -> Unit,
     onRename: () -> Unit,
@@ -621,6 +639,10 @@ private fun ChannelRow(
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
+                if (otherPatterns.isNotEmpty()) {
+                    Spacer(Modifier.width(6.dp))
+                    OtherPatternTag(otherPatterns)
+                }
                 // The sound actually playing, small and grey next to the channel's own name.
                 val soundName = channel.sample?.substringAfterLast('/')?.substringBeforeLast('.')
                     ?: vm.soundLabel(channel)
@@ -731,6 +753,61 @@ private fun ChannelRow(
                 modifier = modifier,
             ) { vm.toggleStep(channel, step) }
         }
+    }
+}
+
+/**
+ * The pattern(s) a channel is also used in, as a small pill next to its name: the pattern's
+ * colour dot and name ("slow"), or the first name and how many more ("slow +2").
+ */
+@Composable
+private fun OtherPatternTag(patterns: List<Pair<String, Color>>) {
+    val (first, color) = patterns.first()
+    Row(
+        Modifier
+            .widthIn(max = 120.dp)
+            .clip(RoundedCornerShape(50))
+            .background(DawColors.Chip)
+            .padding(horizontal = 7.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(6.dp).clip(CircleShape).background(color))
+        Spacer(Modifier.width(4.dp))
+        Text(
+            first,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            color = DawColors.InkSoft,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        if (patterns.size > 1) {
+            Text(" +${patterns.size - 1}", fontSize = 11.sp, color = DawColors.Muted, maxLines = 1)
+        }
+    }
+}
+
+/**
+ * Above the channels: "3 sounds only in other patterns" with a Hide / Show button, so the rack
+ * can list just what the pattern being edited uses.
+ */
+@Composable
+private fun OtherPatternsSwitch(count: Int, hiding: Boolean, onToggle: () -> Unit) {
+    val sounds = if (count == 1) "1 sound" else "$count sounds"
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            if (hiding) "$sounds from other patterns hidden" else "$sounds only used in other patterns",
+            fontSize = 12.sp,
+            color = DawColors.Muted,
+            maxLines = 2,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(8.dp))
+        TextAction(if (hiding) "Show" else "Hide", strong = !hiding, onClick = onToggle)
     }
 }
 

@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.19", "2026-12-20T11:30:00Z",
+            listOf(
+                "Channel rack: a sound that has notes in another pattern now shows that pattern's name (with its colour dot) next to its own name, e.g. \"slow\", or \"slow +1\" when it's in more. Above the channels, \"Hide\" tucks away every sound that's only used in other patterns, so the rack lists just what the pattern you're editing uses (plus sounds that aren't used anywhere yet). \"Show\" brings them back. The choice is remembered.",
+            ),
+        ),
+        Release(
             "0.12.18", "2026-12-18T10:55:00Z",
             listOf(
                 "Rename patterns: tap the selected pattern chip (above the channel rack or piano roll) and pick Rename pattern. You can also tap a pattern clip on the playlist and tap its name or Rename. The new name shows on the chip and on every playlist clip of that pattern.",
