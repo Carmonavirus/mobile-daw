@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.22", "2026-12-20T11:50:00Z",
+            listOf(
+                "Channel rack: a sound that has notes in another pattern now shows that pattern's name (with its colour dot) next to its own name, e.g. \"slow\", or \"slow +1\" when it's in more. Above the channels, \"Hide\" tucks away every sound that's only used in other patterns, so the rack lists just what the pattern you're editing uses (plus sounds that aren't used anywhere yet). \"Show\" brings them back. The choice is remembered.",
+            ),
+        ),
+        Release(
             "0.12.21", "2026-12-20T11:45:00Z",
             listOf(
                 "See notes: a Play button at the bottom plays the sound while a line runs across the notes, and the notes it passes light up, so you can see which notes play at that moment (the line follows your Bluetooth delay). Tap anywhere to play from there; Pause carries on from where it stopped.",
