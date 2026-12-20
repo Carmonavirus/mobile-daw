@@ -1335,6 +1335,31 @@ private fun AudioClipWindow(vm: DawViewModel, id: Long, onDismiss: () -> Unit) {
             Spacer(Modifier.weight(1f))
             TextAction("Delete") { vm.deleteAudioClip(id); onDismiss() }
         }
+        // FL-style Make unique: this piece gets its own sound file with only the part it plays.
+        val sharing = vm.clipsSharingSound(id)
+        val wholeFile = clip.offset <= 0.0005f && clip.seconds >= clip.sourceSeconds - 0.0005f
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Make unique", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = DawColors.Ink)
+                Text(
+                    when {
+                        vm.makingUnique -> "Making its own sound…"
+                        sharing <= 1 && wholeFile -> "Already its own sound."
+                        sharing > 1 -> "Shares its sound with ${sharing - 1} other clip${if (sharing > 2) "s" else ""}. " +
+                            "Unique keeps only the part it plays; the original stays for the rest."
+                        else -> "Keep only the part this clip plays as its own sound. The original file stays."
+                    },
+                    fontSize = 12.sp,
+                    color = DawColors.Muted,
+                )
+            }
+        }
+        if (!vm.makingUnique && !(sharing <= 1 && wholeFile)) {
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextAction("Make unique") { vm.makeAudioClipUnique(id) }
+                if (sharing > 1) TextAction("All $sharing pieces") { vm.makeAudioClipUnique(id, allPieces = true) }
+            }
+        }
         // Chop: open the sample chop tool in the piano roll with this clip's sound loaded.
         TextAction("Chop this sample", Modifier.fillMaxWidth().padding(top = 8.dp), strong = true) { vm.chopAudioClip(id); onDismiss() }
     }

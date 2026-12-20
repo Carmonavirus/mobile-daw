@@ -2998,6 +2998,86 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         return copy.id
     }
 
+    /** How many playlist audio clips play the same sound file as [id] (including it). */
+    fun clipsSharingSound(id: Long): Int {
+        val path = project.audioClips.firstOrNull { it.id == id }?.path ?: return 0
+        return project.audioClips.count { it.path == path }
+    }
+
+    /** True while "Make unique" is writing the new sound files. */
+    var makingUnique by mutableStateOf(false)
+        private set
+
+    /**
+     * FL-style "Make unique": the clip gets its own sound file holding only the part it plays, so
+     * it no longer shares (or can be stretched back out into) the big original. The original file
+     * stays as it is for every other clip. With [allPieces], every clip cut from the same sound
+     * gets its own file at once. One undo step.
+     */
+    fun makeAudioClipUnique(id: Long, allPieces: Boolean = false) {
+        if (makingUnique) return
+        val clip = project.audioClips.firstOrNull { it.id == id } ?: return
+        val targets = if (allPieces) project.audioClips.filter { it.path == clip.path } else listOf(clip)
+        val source = kits.file(clip.path)
+        makingUnique = true
+        viewModelScope.launch {
+            val made = HashMap<Long, AudioClip>()
+            var failed = false
+            try {
+                withContext(Dispatchers.Default) {
+                    val bytes = source.readBytes()
+                    val taken = HashSet<String>()
+                    for (c in targets) {
+                        val piece = com.mobiledaw.model.WavSlice.cut(bytes, c.offset, c.seconds)
+                        val fmt = piece?.let { com.mobiledaw.model.WavSlice.format(it) }
+                        if (piece == null || fmt == null) { failed = true; continue }
+                        val base = c.name.replace(Regex(" \\d+$"), "")
+                        val rel = com.mobiledaw.export.ClipBounce.freePath(com.mobiledaw.model.AudioImport.DIR, base) {
+                            it in taken || kits.file(it).exists()
+                        }
+                        taken += rel
+                        val file = kits.file(rel)
+                        file.parentFile?.mkdirs()
+                        file.writeBytes(piece)
+                        made[c.id] = c.copy(path = rel, offset = 0f, seconds = fmt.seconds, fileSeconds = fmt.seconds)
+                    }
+                }
+            } catch (e: Exception) {
+                failed = true
+            } finally {
+                makingUnique = false
+            }
+            if (made.isNotEmpty()) {
+                // Names "guitar 2", "guitar 3"... left to right, so the pieces can be told apart.
+                val base = clip.name.replace(Regex(" \\d+$"), "")
+                val used = project.audioClips.filter { it.id !in made }.map { it.name }.toMutableSet()
+                var n = 2
+                val named = made.values.sortedWith(compareBy({ it.startTick }, { it.lane })).associate { c ->
+                    while ("$base $n" in used) n++
+                    used += "$base $n"
+                    c.id to c.copy(name = "$base $n")
+                }
+                val before = targets.associateBy { it.id }
+                update { p ->
+                    p.copy(audioClips = p.audioClips.map { now ->
+                        val done = named[now.id]
+                        val was = before[now.id]
+                        // Only if the clip still plays the same part (it could have been trimmed meanwhile).
+                        if (done != null && was != null && now.path == was.path && now.offset == was.offset && now.seconds == was.seconds) {
+                            now.copy(path = done.path, offset = 0f, seconds = done.seconds, fileSeconds = done.fileSeconds, name = done.name)
+                        } else now
+                    })
+                }
+                showAddedNotice(
+                    if (named.size == 1) "${named.values.first().name} is now its own sound."
+                    else "${named.size} pieces are now their own sounds.",
+                    ok = true,
+                )
+            }
+            if (failed) showAddedNotice("Couldn't make ${if (made.isEmpty()) "this clip" else "every piece"} unique: its sound file couldn't be read.", ok = false)
+        }
+    }
+
     /** A new pattern with the same notes and length, named "Name 2" (then 3, ...). */
     private fun clonedPattern(p: Project, source: Pattern, id: Long): Pattern {
         val base = source.name.replace(Regex(" \\d+$"), "")
