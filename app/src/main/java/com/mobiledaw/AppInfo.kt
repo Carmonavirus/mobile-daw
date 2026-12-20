@@ -26,12 +26,18 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
-            "0.12.26", "2026-12-20T17:30:00Z",
+            "0.12.27", "2026-12-20T17:30:00Z",
             listOf(
                 "Piano roll tools: Pencil, Cut and Mute now sit at the start of the row under the piano roll, like the playlist's. Pencil works as before.",
                 "Cut: hold a note and a line shows where it will be cut (on the grid); lift your finger to split it in two. With selected notes on a computer, every selected note under the line is cut.",
                 "Mute: tap a note to silence it. It stays in place as a faded outline and doesn't play or export; tap it again to bring it back. With the Cut or Mute tool, a swipe on the grid still scrolls.",
                 "On a computer the same keys as the playlist work in the piano roll: P for Pencil, C for Cut, M for Mute. Undo takes back a cut or mute.",
+            ),
+        ),
+        Release(
+            "0.12.26", "2026-12-20T17:20:00Z",
+            listOf(
+                "Settings → Audio sync has a Test tune: tap Play and random notes loop on a little piano roll. Each note lights up when the screen thinks you hear it. If the light comes before the sound, slide Fine-tune right; if after, slide left, until they land together. Saved for each pair of earbuds. New notes picks a fresh tune.",
             ),
         ),
         Release(

@@ -347,6 +347,54 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         saveLatency()
     }
 
+    /** The Audio sync test tune that is looping, with when its current loop was started. */
+    class LatencyTest(val notes: List<com.mobiledaw.model.LatencyTestTune.TestNote>) {
+        /** uptimeMillis when the engine was told to play this loop; 0 before the first one. */
+        var loopStartedAt by mutableLongStateOf(0L)
+        /** The loop before, for the moments just after a restart that you haven't heard yet. */
+        var previousLoopAt by mutableLongStateOf(0L)
+    }
+
+    var latencyTest by mutableStateOf<LatencyTest?>(null)
+        private set
+    private var latencyTestJob: Job? = null
+
+    /**
+     * Loops random notes in the preview slot so you can line the screen up with your earbuds.
+     * [fresh] false keeps the notes playing now (for Play after Stop); true picks new ones.
+     */
+    fun startLatencyTest(fresh: Boolean = true) {
+        if (playing || takeState != TakeState.IDLE) stopAllSound()
+        stopAudition()
+        val notes = latencyTest?.notes?.takeIf { !fresh }
+            ?: com.mobiledaw.model.LatencyTestTune.randomNotes()
+        val test = LatencyTest(notes)
+        val pcm = com.mobiledaw.model.LatencyTestTune.render(notes)
+        NativeEngine.setSample(NativeEngine.AUDITION_SLOT, pcm, null, com.mobiledaw.model.LatencyTestTune.SAMPLE_RATE.toFloat())
+        latencyTest = test
+        latencyTestJob?.cancel()
+        latencyTestJob = viewModelScope.launch {
+            val loop = com.mobiledaw.model.LatencyTestTune.LOOP_MS.toLong()
+            var next = android.os.SystemClock.uptimeMillis()
+            while (isActive && latencyTest === test) {
+                NativeEngine.audition()
+                // The real moment it was asked to play, so a late wake-up doesn't skew the screen.
+                test.previousLoopAt = test.loopStartedAt
+                test.loopStartedAt = android.os.SystemClock.uptimeMillis()
+                next += loop
+                delay((next - android.os.SystemClock.uptimeMillis()).coerceAtLeast(1))
+            }
+        }
+    }
+
+    fun stopLatencyTest() {
+        if (latencyTest == null) return
+        latencyTestJob?.cancel()
+        latencyTestJob = null
+        latencyTest = null
+        NativeEngine.stopAudition()
+    }
+
     private fun saveLatency() {
         val key = outputDevice.key
         prefs.edit()
@@ -721,6 +769,7 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
     // ---------------------------------------------------------------- transport
 
     fun togglePlay() {
+        stopLatencyTest()
         when {
             takeState != TakeState.IDLE -> stopTake()
             pianoVisible && !pianoResume -> playFromStart()
@@ -1595,6 +1644,7 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Plays a sound from the library without changing the project. */
     fun auditionChoice(choice: com.mobiledaw.sound.SoundChoice) {
+        stopLatencyTest()
         when (choice) {
             is com.mobiledaw.sound.SoundChoice.Sample -> audition(choice.path, choice.name)
             is com.mobiledaw.sound.SoundChoice.Engine -> {
@@ -1621,6 +1671,7 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Plays a decoded sound (an online preview) in the audition slot. */
     fun auditionDecoded(decoded: WavDecoder.Decoded, name: String) {
+        stopLatencyTest()
         NativeEngine.setSample(NativeEngine.AUDITION_SLOT, decoded.frames, decoded.right, decoded.sampleRate)
         NativeEngine.audition()
         startLibraryPreview(name, (decoded.frames.size * 1000L / decoded.sampleRate.coerceAtLeast(1f)).toLong())
