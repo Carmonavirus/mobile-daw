@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.20", "2026-12-20T11:45:00Z",
+            listOf(
+                "Changing a drum's sound: the sound list now stays open after you tap Use, so you can try one sound after another. The sound the drum has now is marked In use. Tap Done to close.",
+            ),
+        ),
+        Release(
             "0.12.19", "2026-12-20T11:30:00Z",
             listOf(
                 "Playlist loop: tap the Loop button and type the start bar and end bar to loop (both bars are included). Dragging along the bar numbers still works, and Stop looping is in the same panel.",
