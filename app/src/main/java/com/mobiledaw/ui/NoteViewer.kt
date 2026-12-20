@@ -25,6 +25,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -89,7 +91,8 @@ fun SeeNotesRow(vm: DawViewModel, source: NoteSource) {
 /**
  * Note viewer: the notes found in a sound drawn as blobs on a piano roll, with the pitch line
  * running through them (so slides and vibrato show). Tap a blob to see its note, how far off
- * it is and how long it lasts.
+ * it is and how long it lasts. Play runs the sound with a moving line, lighting up the notes it
+ * passes; Copy notes puts them on the piano roll's clipboard for Paste on any sound.
  */
 @Composable
 fun NoteViewer(vm: DawViewModel, source: NoteSource, onDismiss: () -> Unit) {
@@ -97,11 +100,31 @@ fun NoteViewer(vm: DawViewModel, source: NoteSource, onDismiss: () -> Unit) {
     var failed by remember(source) { mutableStateOf(false) }
     var selected by remember(source) { mutableStateOf<FoundNote?>(null) }
     var zoom by remember { mutableStateOf(1f) }
+    // Where Play starts (s, as played): the last spot you tapped, or the beginning.
+    var startAt by remember(source) { mutableStateOf(0f) }
+    var copied by remember(source) { mutableStateOf<String?>(null) }
     LaunchedEffect(source) {
         val a = vm.analyseNotes(source)
         if (a == null) failed = true else analysis = a
     }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    DisposableEffect(source) { onDispose { vm.stopNotePlayback() } }
+    val playback = vm.notePlayback?.takeIf { it.key == source.cacheKey }
+    var now by remember { mutableStateOf<Float?>(null) }
+    LaunchedEffect(playback) {
+        if (playback == null) {
+            now = null
+            return@LaunchedEffect
+        }
+        while (true) {
+            withFrameMillis { }
+            now = playback.secondsNow(vm.uiDelayMs)
+        }
+    }
+    val close = {
+        vm.stopNotePlayback()
+        onDismiss()
+    }
+    Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
             Modifier
                 .fillMaxSize()
@@ -118,7 +141,7 @@ fun NoteViewer(vm: DawViewModel, source: NoteSource, onDismiss: () -> Unit) {
                 Spacer(Modifier.width(6.dp))
                 ZoomButton("+", zoom < 12f) { zoom = min(16f, zoom * 1.5f) }
                 Spacer(Modifier.width(12.dp))
-                TextAction("Done", strong = true, onClick = onDismiss)
+                TextAction("Done", strong = true, onClick = close)
             }
             val a = analysis
             when {
@@ -126,12 +149,89 @@ fun NoteViewer(vm: DawViewModel, source: NoteSource, onDismiss: () -> Unit) {
                 a == null -> Message("Finding the notes…")
                 a.notes.isEmpty() -> Message("No clear notes found. Drums and noisy sounds have no pitch; the viewer works best on one voice or instrument at a time.")
                 else -> {
-                    Summary(a, selected)
-                    NoteCanvas(a, zoom, selected, Modifier.weight(1f)) { selected = it }
+                    Summary(a, selected, now, copied)
+                    NoteCanvas(
+                        a, zoom, selected, now, startAt, Modifier.weight(1f),
+                        onSelect = { selected = it },
+                        onSeek = { t ->
+                            startAt = t
+                            if (playback != null) vm.playNoteSource(source, t)
+                        },
+                    )
+                    PlayBar(
+                        playing = playback != null,
+                        time = now ?: startAt,
+                        total = a.seconds,
+                        onPlay = {
+                            if (playback != null) {
+                                // Pause: the next Play carries on from here.
+                                now?.let { startAt = it }
+                                vm.stopNotePlayback()
+                            } else {
+                                vm.playNoteSource(source, if (startAt >= a.seconds - 0.05f) 0f.also { startAt = 0f } else startAt)
+                            }
+                        },
+                        onCopy = {
+                            val n = vm.copyFoundNotes(source.title, a.notes)
+                            copied = if (n == 0) "These notes are too short to copy." else
+                                "Copied $n note${if (n == 1) "" else "s"} at ${vm.project.bpm} BPM. In the piano roll, pick any sound (a drum too) and tap Paste."
+                        },
+                    )
                 }
             }
         }
     }
+}
+
+/** Play/Pause, the time, and Copy notes, along the bottom of the viewer. */
+@Composable
+private fun PlayBar(playing: Boolean, time: Float, total: Float, onPlay: () -> Unit, onCopy: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(DawColors.Card)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .background(DawColors.Ink)
+                .clickable(onClick = onPlay),
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(Modifier.size(16.dp)) {
+                if (playing) {
+                    val w = size.width * 0.32f
+                    drawRect(DawColors.Paper, Offset(0f, 0f), Size(w, size.height))
+                    drawRect(DawColors.Paper, Offset(size.width - w, 0f), Size(w, size.height))
+                } else {
+                    val path = Path().apply {
+                        moveTo(size.width * 0.15f, 0f)
+                        lineTo(size.width, size.height / 2f)
+                        lineTo(size.width * 0.15f, size.height)
+                        close()
+                    }
+                    drawPath(path, DawColors.Paper)
+                }
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(
+            "${clock(time)} / ${clock(total)}",
+            fontSize = 13.sp,
+            color = DawColors.Ink,
+            modifier = Modifier.weight(1f),
+        )
+        TextAction("Copy notes", onClick = onCopy)
+    }
+}
+
+private fun clock(s: Float): String {
+    val tenths = (s.coerceAtLeast(0f) * 10f).roundToInt()
+    val sec = tenths / 10 % 60
+    return "${tenths / 600}:${if (sec < 10) "0" else ""}$sec.${tenths % 10}"
 }
 
 @Composable
@@ -154,7 +254,7 @@ private fun Message(text: String) {
 }
 
 @Composable
-private fun Summary(a: NoteAnalysis, selected: FoundNote?) {
+private fun Summary(a: NoteAnalysis, selected: FoundNote?, now: Float?, copied: String?) {
     val low = a.notes.minOf { it.pitch }
     val high = a.notes.maxOf { it.pitch }
     val key = remember(a) { a.key() }
@@ -168,7 +268,12 @@ private fun Summary(a: NoteAnalysis, selected: FoundNote?) {
             color = DawColors.Ink,
         )
         Text(
-            if (selected != null) {
+            if (copied != null && now == null) {
+                copied
+            } else if (now != null) {
+                val playingNow = a.notes.filter { now >= it.start && now < it.end }
+                if (playingNow.isEmpty()) "Playing · no note right now" else "Playing · " + playingNow.joinToString(", ") { it.name }
+            } else if (selected != null) {
                 val c = selected.cents
                 val tune = when {
                     abs(c) <= 5 -> "in tune"
@@ -177,7 +282,7 @@ private fun Summary(a: NoteAnalysis, selected: FoundNote?) {
                 }
                 "${selected.name} · $tune · %.2f s long, at %.2f s".format(selected.seconds, selected.start)
             } else {
-                "Tap a note to see it. The line shows the exact pitch, with slides and vibrato."
+                "Tap a note to see it, or anywhere to play from there. The line shows the exact pitch, with slides and vibrato."
             },
             fontSize = 12.sp,
             color = DawColors.Muted,
@@ -186,7 +291,16 @@ private fun Summary(a: NoteAnalysis, selected: FoundNote?) {
 }
 
 @Composable
-private fun NoteCanvas(a: NoteAnalysis, zoom: Float, selected: FoundNote?, modifier: Modifier, onSelect: (FoundNote?) -> Unit) {
+private fun NoteCanvas(
+    a: NoteAnalysis,
+    zoom: Float,
+    selected: FoundNote?,
+    now: Float?,
+    startAt: Float,
+    modifier: Modifier,
+    onSelect: (FoundNote?) -> Unit,
+    onSeek: (Float) -> Unit,
+) {
     val low = a.notes.minOf { it.pitch } - 3
     val high = a.notes.maxOf { it.pitch } + 3
     val rows = high - low + 1
@@ -230,7 +344,9 @@ private fun NoteCanvas(a: NoteAnalysis, zoom: Float, selected: FoundNote?, modif
                                 val t = pos.x * secPerPx
                                 val pitch = high - floor(pos.y / rowH.toPx()).toInt()
                                 val slop = 8.dp.toPx() * secPerPx
-                                onSelect(a.notes.firstOrNull { it.pitch == pitch && t >= it.start - slop && t <= it.end + slop })
+                                val hit = a.notes.firstOrNull { it.pitch == pitch && t >= it.start - slop && t <= it.end + slop }
+                                onSelect(hit)
+                                onSeek((hit?.start ?: t).coerceIn(0f, a.seconds))
                             }
                         },
                 ) {
@@ -261,7 +377,7 @@ private fun NoteCanvas(a: NoteAnalysis, zoom: Float, selected: FoundNote?, modif
                         val x = n.start * pxPerSec
                         val w = max(3f, (n.end - n.start) * pxPerSec)
                         val y = (high - n.pitch) * h
-                        val on = n == selected
+                        val on = n == selected || (now != null && now >= n.start && now < n.end)
                         val color = if (on) DawColors.Accent else DawColors.Note.copy(alpha = 0.35f + 0.55f * n.level)
                         drawRoundRect(color, Offset(x, y + 1.5f), Size(w, h - 3f), CornerRadius(h / 2f))
                         if (w >= minLabelW) {
@@ -284,7 +400,26 @@ private fun NoteCanvas(a: NoteAnalysis, zoom: Float, selected: FoundNote?, modif
                         drawing = true
                     }
                     drawPath(path, DawColors.Accent.copy(alpha = 0.85f), style = Stroke(width = 1.5.dp.toPx()))
+                    // Play line while playing; otherwise a faint marker where Play starts.
+                    val lineAt = now ?: startAt.takeIf { it > 0f }
+                    if (lineAt != null) {
+                        val x = lineAt * pxPerSec
+                        drawLine(
+                            if (now != null) DawColors.Ink else DawColors.Ink.copy(alpha = 0.35f),
+                            Offset(x, 0f), Offset(x, size.height), 2.dp.toPx(),
+                        )
+                    }
                 }
+            }
+        }
+        // Keep the play line on screen when zoomed in: page along as it reaches the right edge.
+        val viewPx = with(density) { viewW.toPx() }
+        val contentPx = with(density) { contentW.toPx() }
+        if (now != null && contentPx > viewPx) {
+            val x = now / a.seconds.coerceAtLeast(0.01f) * contentPx
+            LaunchedEffect((x / (viewPx * 0.8f)).toInt(), zoom) {
+                val left = hScroll.value
+                if (x < left || x > left + viewPx * 0.85f) hScroll.animateScrollTo((x - viewPx * 0.1f).roundToInt().coerceAtLeast(0))
             }
         }
         // Start near the notes vertically.

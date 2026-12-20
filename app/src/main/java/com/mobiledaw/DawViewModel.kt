@@ -1367,6 +1367,68 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         return raw.asPlayed(src)
     }
 
+    /** The note viewer's play-along: which sound, from where in it (s, as played), and when it started. */
+    class NotePlayback(val key: String, val fromSec: Float, val totalSec: Float, val startedAt: Long) {
+        /** Where the sound is now, [delayMs] behind so the line matches what you hear (Bluetooth). */
+        fun secondsNow(delayMs: Int): Float =
+            (fromSec + (android.os.SystemClock.uptimeMillis() - startedAt - delayMs).coerceAtLeast(0L) / 1000f).coerceAtMost(totalSec)
+    }
+
+    var notePlayback by mutableStateOf<NotePlayback?>(null)
+        private set
+    private var notePlaybackJob: Job? = null
+
+    /**
+     * Plays the sound the note viewer shows, the way it plays in the song (used part, speed,
+     * backwards), starting [fromSec] seconds in. Uses the preview slot, so the project is untouched;
+     * the song pauses first so the two don't play over each other.
+     */
+    fun playNoteSource(src: com.mobiledaw.model.NoteSource, fromSec: Float) {
+        notePlaybackJob?.cancel()
+        if (playing && takeState == TakeState.IDLE) pause()
+        notePlaybackJob = viewModelScope.launch {
+            val decoded = decodeSample(src.path) ?: return@launch
+            val rate = src.rate.coerceIn(0.05f, 20f)
+            val part = withContext(Dispatchers.Default) {
+                val n = decoded.frames.size
+                val a = (src.from.coerceIn(0f, 1f) * n).toInt()
+                val b = (src.to.coerceIn(0f, 1f) * n).toInt().coerceIn(a, n)
+                val skip = (fromSec.coerceAtLeast(0f) * rate * decoded.sampleRate).toInt().coerceIn(0, b - a)
+                val len = b - a - skip
+                fun cut(x: FloatArray) = FloatArray(len) { i -> if (src.reverse) x[b - 1 - skip - i] else x[a + skip + i] }
+                Triple(cut(decoded.frames), decoded.right?.let { cut(it) }, (b - a) / (rate * decoded.sampleRate))
+            }
+            if (part.first.isEmpty()) {
+                notePlayback = null
+                return@launch
+            }
+            // A faster sample rate plays it faster (and higher), like the clip's turntable pitch.
+            NativeEngine.setSample(NativeEngine.AUDITION_SLOT, part.first, part.second, decoded.sampleRate * rate)
+            NativeEngine.audition()
+            val p = NotePlayback(src.cacheKey, fromSec, part.third, android.os.SystemClock.uptimeMillis())
+            libraryPreview = null
+            notePlayback = p
+            delay((part.first.size * 1000L / (decoded.sampleRate * rate)).toLong() + uiDelayMs + 50)
+            if (notePlayback === p) notePlayback = null
+        }
+    }
+
+    fun stopNotePlayback() {
+        notePlaybackJob?.cancel()
+        if (notePlayback != null) NativeEngine.stopAudition()
+        notePlayback = null
+    }
+
+    /**
+     * Copies the notes the viewer found as piano-roll notes at the song's tempo (timed from the
+     * start of the sound), ready for Paste in the piano roll on any sound, drums included.
+     */
+    fun copyFoundNotes(title: String, found: List<com.mobiledaw.model.FoundNote>): Int {
+        val notes = com.mobiledaw.model.foundNotesToPiano(found, project.bpm)
+        if (notes.isNotEmpty()) noteClipboard = NoteClipboard(title, notes, null)
+        return notes.size
+    }
+
     /** Peak values (0..1) across a sample, for drawing its waveform. */
     fun samplePeaks(path: String, bins: Int): FloatArray {
         val decoded = decodeSample(path) ?: return FloatArray(0)
