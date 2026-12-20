@@ -705,6 +705,10 @@ private fun ChannelRow(
                         menu = false
                         onChangeSound()
                     })
+                    DropdownMenuItem(text = { Text("Clone channel") }, onClick = {
+                        menu = false
+                        vm.cloneChannel(channel.id)
+                    })
                     for (every in listOf(1, 2, 4, 8)) {
                         val label = if (every == 1) "Fill every step" else "Fill every $every steps"
                         DropdownMenuItem(text = { Text(label) }, onClick = {
