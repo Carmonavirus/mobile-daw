@@ -110,3 +110,42 @@ class NoteAnalysis(
         fun semitoneRate(semis: Int): Float = 2.0.pow(semis / 12.0).toFloat()
     }
 }
+
+/** Found notes shorter than this are blips (string noise, attacks, slides), left out of a copy. */
+const val MIN_COPY_SECONDS = 0.06f
+
+/**
+ * Found notes as piano-roll notes at [bpm], timed from the start of the sound: starts snap to
+ * the nearest 1/16 step, lengths round to whole steps (at least one), and louder notes get a
+ * higher velocity. Blips shorter than [MIN_COPY_SECONDS] are dropped, and notes that would
+ * overlap on the same key are cut where the next one starts. Notes past [MAX_BARS] are dropped.
+ */
+fun foundNotesToPiano(found: List<FoundNote>, bpm: Int): List<Note> {
+    val ticksPerSec = bpm.coerceAtLeast(1) / 60f * TICKS_PER_BEAT
+    val maxTicks = MAX_BARS * TICKS_PER_BAR
+    val snapped = found
+        .filter { it.seconds >= MIN_COPY_SECONDS && it.pitch in 0..127 }
+        .map { n ->
+            val start = (n.start * ticksPerSec / TICKS_PER_STEP).roundToInt() * TICKS_PER_STEP
+            val end = (n.end * ticksPerSec / TICKS_PER_STEP).roundToInt() * TICKS_PER_STEP
+            Note(
+                start = start.coerceAtLeast(0),
+                length = (end - start).coerceAtLeast(TICKS_PER_STEP),
+                pitch = n.pitch,
+                velocity = (60 + 67 * n.level.coerceIn(0f, 1f)).roundToInt().coerceIn(1, 127),
+            )
+        }
+        .filter { it.start < maxTicks }
+        .sortedWith(compareBy({ it.pitch }, { it.start }, { -it.length }))
+    val out = ArrayList<Note>()
+    for (n in snapped) {
+        val prev = out.lastOrNull()
+        if (prev != null && prev.pitch == n.pitch) {
+            // Same key: the earlier (or longer, on the same step) note wins; trim it at the next.
+            if (n.start <= prev.start) continue
+            if (prev.start + prev.length > n.start) out[out.size - 1] = prev.copy(length = n.start - prev.start)
+        }
+        out += n.copy(length = minOf(n.length, maxTicks - n.start))
+    }
+    return out.sortedWith(compareBy({ it.start }, { it.pitch }))
+}
