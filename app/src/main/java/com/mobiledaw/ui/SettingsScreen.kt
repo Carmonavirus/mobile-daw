@@ -290,7 +290,7 @@ private val GUIDE = listOf(
         "Red record button" to "One bar of clicks (1, 2, 3, 4, GO), then it records the mic. Tap again to stop; the take lands at the playhead.",
         "Tap a recording" to "Remove it. Tap Undo to bring it back.",
         "Drag along the bar numbers" to "Pick bars to loop while the song plays.",
-        "Loop button" to "Type the start and end bar to loop, or tap Stop looping.",
+        "Loop button" to "Tap to stop looping. Hold to type the start and end bar.",
     ),
     "Mixer" to listOf(
         "Sliders" to "Volume and pan (pan snaps to centre).",

@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.32", "2026-12-21T00:10:00Z",
+            listOf(
+                "Playlist Loop button: a single tap works like before again (pick the loop by dragging along the bar numbers, tap to stop looping). Hold the Loop button to type the start and end bar.",
+            ),
+        ),
+        Release(
             "0.12.31", "2026-12-20T18:50:00Z",
             listOf(
                 "The note readout next to Play now names notes played on imported samples too, like an 808 or a vocal sample played as a melody in the piano roll. Drum hits placed on steps (one pitch) still aren't named.",
