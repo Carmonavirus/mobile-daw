@@ -29,6 +29,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import com.mobiledaw.PlaylistTool
 import com.mobiledaw.model.AudioClip
 import com.mobiledaw.model.ClipStretch
@@ -948,8 +949,8 @@ private fun PlaylistToolBar(vm: DawViewModel) {
 }
 
 /**
- * Shows the loop region's bars once one is selected (drag along the bar numbers); tap it to
- * stop looping. Before that it's a hint that says how to make one.
+ * Shows the loop region's bars once one is selected (drag along the bar numbers). Tap it for a
+ * small panel where the first and last bar can be typed in, or looping stopped.
  */
 @Composable
 private fun LoopChip(vm: DawViewModel) {
@@ -960,15 +961,13 @@ private fun LoopChip(vm: DawViewModel) {
         val last = region.last / TICKS_PER_BAR + 1
         if (first == last) "Bar $first ×" else "$first–$last ×"
     }
-    var hint by remember { mutableStateOf(false) }
+    var open by remember { mutableStateOf(false) }
     Box {
         Column(
             Modifier
                 .clip(RoundedCornerShape(12.dp))
                 .background(if (on) DawColors.AccentSoft else DawColors.Chip)
-                .clickable {
-                    if (region != null) vm.clearLoopRegion() else hint = true
-                }
+                .clickable { open = true }
                 .padding(horizontal = 10.dp, vertical = 5.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -976,13 +975,68 @@ private fun LoopChip(vm: DawViewModel) {
             Canvas(Modifier.size(18.dp)) { drawLoop(if (on) DawColors.Accent else tint) }
             Text(label, fontSize = 10.sp, color = tint, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
         }
-        DropdownMenu(expanded = hint, onDismissRequest = { hint = false }) {
-            Text(
-                "Drag along the bar numbers to pick the bars to loop. Tap here again to stop looping.",
-                fontSize = 13.sp,
-                color = DawColors.Ink,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp).widthIn(max = 260.dp),
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            LoopBarsPanel(vm, onClose = { open = false })
+        }
+    }
+}
+
+/** Biggest bar number that can be typed in as a loop bar. */
+private const val MAX_LOOP_BAR = 999
+
+/** Start and end bar fields for the loop region, plus Loop / Stop looping. */
+@Composable
+private fun LoopBarsPanel(vm: DawViewModel, onClose: () -> Unit) {
+    val region = vm.loopRegion
+    var from by remember { mutableStateOf(region?.let { "${it.first / TICKS_PER_BAR + 1}" } ?: "") }
+    var to by remember { mutableStateOf(region?.let { "${it.last / TICKS_PER_BAR + 1}" } ?: "") }
+    val a = from.toIntOrNull()
+    // An empty end bar loops just the start bar.
+    val b = if (to.isBlank()) a else to.toIntOrNull()
+    val valid = a != null && b != null && a in 1..MAX_LOOP_BAR && b in 1..MAX_LOOP_BAR
+    val apply = {
+        if (valid) {
+            vm.setLoopBars(a!!, b!!)
+            onClose()
+        }
+    }
+    fun digits(t: String) = t.filter { it.isDigit() }.take(3)
+    Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp).widthIn(max = 280.dp)) {
+        Text("Loop bars", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = DawColors.Ink)
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = from,
+                onValueChange = { from = digits(it) },
+                singleLine = true,
+                label = { Text("Start bar") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+                modifier = Modifier.width(110.dp),
             )
+            Text("to", fontSize = 13.sp, color = DawColors.Ink, modifier = Modifier.padding(horizontal = 8.dp))
+            OutlinedTextField(
+                value = to,
+                onValueChange = { to = digits(it) },
+                singleLine = true,
+                label = { Text("End bar") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { apply() }),
+                modifier = Modifier.width(110.dp),
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Both bars are included. You can also drag along the bar numbers to pick them.",
+            fontSize = 12.sp,
+            color = DawColors.Muted,
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+            if (region != null) {
+                TextAction("Stop looping") { vm.clearLoopRegion(); onClose() }
+                Spacer(Modifier.width(16.dp))
+            }
+            TextAction("Loop", strong = valid) { apply() }
         }
     }
 }
