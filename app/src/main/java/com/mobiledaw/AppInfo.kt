@@ -26,9 +26,16 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
-            "0.12.20", "2026-12-20T11:45:00Z",
+            "0.12.22", "2026-12-20T11:50:00Z",
             listOf(
                 "Samples no longer click when they end. 808s and other one-shots that are cut off mid-wave used to stop dead on their last sample, which made a click. Now the last few milliseconds fade out smoothly (like FL Studio's declicking), at any pitch and when reversed. You hear the same sound otherwise.",
+            ),
+        ),
+        Release(
+            "0.12.21", "2026-12-20T11:45:00Z",
+            listOf(
+                "See notes: a Play button at the bottom plays the sound while a line runs across the notes, and the notes it passes light up, so you can see which notes play at that moment (the line follows your Bluetooth delay). Tap anywhere to play from there; Pause carries on from where it stopped.",
+                "See notes: Copy notes puts the notes on the piano roll's clipboard at the song's tempo, snapped to 1/16 steps (tiny blips left out). Open the piano roll, pick any sound, a drum or 808 too, and tap Paste.",
             ),
         ),
         Release(
