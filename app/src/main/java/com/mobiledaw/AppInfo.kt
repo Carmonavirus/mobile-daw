@@ -26,9 +26,17 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
-            "0.12.25", "2026-12-20T17:10:00Z",
+            "0.12.26", "2026-12-20T17:20:00Z",
             listOf(
                 "Settings → Audio sync has a Test tune: tap Play and random notes loop on a little piano roll. Each note lights up when the screen thinks you hear it. If the light comes before the sound, slide Fine-tune right; if after, slide left, until they land together. Saved for each pair of earbuds. New notes picks a fresh tune.",
+            ),
+        ),
+        Release(
+            "0.12.25", "2026-12-20T17:10:00Z",
+            listOf(
+                "Send audio and samples into a mixer track. Tap an audio clip on the playlist and use the new Mixer track picker: Master, any mixer track, or + New track named after the clip. That track's effects, volume and pan then apply to the clip.",
+                "In the Mixer, a track's ⋯ menu has Add sounds or audio…: tick channel rack sounds and playlist audio to send them through that track (every copy of a loop moves together). Untick to send it back to the master.",
+                "Deleting a mixer track now sends imported audio on it straight to the master instead of the recordings track.",
             ),
         ),
         Release(

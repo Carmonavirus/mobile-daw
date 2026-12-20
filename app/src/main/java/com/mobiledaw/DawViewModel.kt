@@ -4045,7 +4045,10 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
             p.copy(
                 mixerTracks = p.mixerTracks.filter { it.id != id },
                 channels = p.channels.map { if (it.mixerTrack == id) it.copy(mixerTrack = null) else it },
-                audioClips = p.audioClips.map { if (it.trackId == id) it.copy(trackId = null) else it },
+                // Takes go back to following the recordings track; imported audio straight to the master.
+                audioClips = p.audioClips.map {
+                    if (it.trackId == id) it.copy(trackId = if (it.recorded) null else MASTER_TRACK_ID) else it
+                },
                 recordingTrackId = p.recordingTrackId.takeIf { it != id },
             )
         }
@@ -4062,6 +4065,24 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
 
     fun routeChannel(channelId: Long, trackId: Long?) = updateMixer { p ->
         p.copy(channels = p.channels.map { if (it.id == channelId) it.copy(mixerTrack = trackId) else it })
+    }
+
+    /**
+     * Sends playlist audio clips through a mixer track ([MASTER_TRACK_ID] = straight to the master),
+     * so that track's effects, volume and pan apply to them. Undoable like any playlist edit.
+     */
+    fun routeAudioClips(clipIds: Collection<Long>, trackId: Long) {
+        val ids = clipIds.toSet()
+        if (ids.isEmpty()) return
+        update { p -> p.copy(audioClips = p.audioClips.map { if (it.id in ids) it.copy(trackId = trackId) else it }) }
+    }
+
+    /** A new mixer track named after [name], with [clipIds] sent to it; false when the mixer is full. */
+    fun routeAudioClipsToNewTrack(clipIds: Collection<Long>, name: String): Boolean {
+        val id = addMixerTrack() ?: return false
+        renameMixerTrack(id, name.take(24))
+        routeAudioClips(clipIds, id)
+        return true
     }
 
     /** Where recorded audio plays through: a mixer track, or null for straight to the master. */

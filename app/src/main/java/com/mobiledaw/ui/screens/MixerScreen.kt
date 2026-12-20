@@ -35,6 +35,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -42,6 +44,8 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedTextField
@@ -67,6 +71,7 @@ import com.mobiledaw.model.Effect
 import com.mobiledaw.model.EffectType
 import com.mobiledaw.model.MAX_EFFECTS
 import com.mobiledaw.model.MAX_MIXER_TRACKS
+import com.mobiledaw.model.MASTER_TRACK_ID
 import com.mobiledaw.model.MixerTrack
 import com.mobiledaw.model.NOTE_NAMES
 import com.mobiledaw.model.Project
@@ -223,12 +228,14 @@ private fun TrackCard(vm: DawViewModel, p: Project, track: MixerTrack, level: Fl
     val inputs = buildList {
         if (p.recordingTrackId == track.id) add("Recordings")
         addAll(p.channels.filter { it.mixerTrack == track.id }.map { it.name })
-        addAll(p.audioClips.filter { it.trackId == track.id }.map { it.name })
+        addAll(p.audioClips.filter { it.trackId == track.id }.map { it.name }.distinct())
     }
     var menu by remember { mutableStateOf(false) }
+    var adding by remember { mutableStateOf(false) }
+    if (adding) AddToTrackDialog(vm, p, track) { adding = false }
     Strip(
         name = track.name,
-        subtitle = if (inputs.isEmpty()) "nothing sent here" else "← " + inputs.joinToString(", "),
+        subtitle = if (inputs.isEmpty()) "nothing sent here yet, ⋯ → Add sounds or audio" else "← " + inputs.joinToString(", "),
         level = level,
         volume = track.volume,
         onVolume = { v -> vm.updateMixerTrack(track.id) { it.copy(volume = if (abs(v - 1f) < 0.04f) 1f else v) } },
@@ -248,6 +255,7 @@ private fun TrackCard(vm: DawViewModel, p: Project, track: MixerTrack, level: Fl
                     contentAlignment = Alignment.Center,
                 ) { Text("⋯", fontSize = 16.sp, color = DawColors.Muted) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text("Add sounds or audio…") }, onClick = { menu = false; adding = true })
                     DropdownMenuItem(text = { Text("Rename") }, onClick = { menu = false; onRename() })
                     if (p.recordingTrackId == track.id) {
                         DropdownMenuItem(text = { Text("Send recordings to master instead") }, onClick = { menu = false; vm.setRecordingTrack(null) })
@@ -260,6 +268,74 @@ private fun TrackCard(vm: DawViewModel, p: Project, track: MixerTrack, level: Fl
         },
     ) {
         EffectChain(vm, p, track)
+    }
+}
+
+/**
+ * Pick what plays through [track]: channel rack sounds and playlist audio clips (grouped by sound, so
+ * every copy of a loop moves together). Unticking sends it back to the master.
+ */
+@Composable
+private fun AddToTrackDialog(vm: DawViewModel, p: Project, track: MixerTrack, onDismiss: () -> Unit) {
+    fun where(id: Long?): String = p.mixerTrack(id)?.takeIf { id != MASTER_TRACK_ID }?.name ?: "Master"
+    val groups = p.audioClips.groupBy { it.name to it.path }.values.toList()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Send to ${track.name}") },
+        text = {
+            LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                item { DialogSection("Channel rack sounds") }
+                if (p.channels.isEmpty()) item { Hint("No sounds in the channel rack yet.") }
+                items(p.channels, key = { "c${it.id}" }) { ch ->
+                    val here = ch.mixerTrack == track.id
+                    PickRow(ch.name, if (here) "plays through ${track.name}" else "now → ${where(ch.mixerTrack)}", here) { on ->
+                        vm.routeChannel(ch.id, if (on) track.id else null)
+                    }
+                }
+                item { DialogSection("Audio on the playlist") }
+                if (groups.isEmpty()) item { Hint("No audio clips yet. Import or record audio on the playlist.") }
+                items(groups, key = { "a${it.first().id}" }) { clips ->
+                    val routes = clips.map { it.trackId ?: p.recordingTrackId }
+                    val here = routes.all { it == track.id }
+                    val now = routes.distinct().singleOrNull()?.let(::where) ?: "several tracks"
+                    val count = if (clips.size > 1) " · ${clips.size} clips" else ""
+                    PickRow(clips.first().name, (if (here) "plays through ${track.name}" else "now → $now") + count, here) { on ->
+                        vm.routeAudioClips(clips.map { it.id }, if (on) track.id else MASTER_TRACK_ID)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onDismiss) { Text("Done") } },
+        containerColor = DawColors.Card,
+    )
+}
+
+@Composable
+private fun DialogSection(title: String) {
+    Text(
+        title.uppercase(),
+        fontSize = 10.sp,
+        letterSpacing = 2.sp,
+        color = DawColors.Muted,
+        modifier = Modifier.padding(top = 10.dp, bottom = 4.dp),
+    )
+}
+
+@Composable
+private fun PickRow(name: String, detail: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onChange(!checked) }.padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(
+            checked = checked,
+            onCheckedChange = onChange,
+            colors = CheckboxDefaults.colors(checkedColor = DawColors.Note, checkmarkColor = DawColors.OnNote),
+        )
+        Column(Modifier.weight(1f)) {
+            Text(name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = DawColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(detail, fontSize = 11.sp, color = DawColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 
