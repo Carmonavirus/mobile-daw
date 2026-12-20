@@ -1059,7 +1059,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawLoop(c: Color) 
 }
 
 @Composable
-private fun ToolButton(
+internal fun ToolButton(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
@@ -1079,14 +1079,14 @@ private fun ToolButton(
     }
 }
 
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPencil(c: Color) {
+internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPencil(c: Color) {
     val s = size.width
     val stroke = 2.dp.toPx()
     drawLine(c, Offset(s * 0.25f, s * 0.75f), Offset(s * 0.85f, s * 0.15f), stroke * 1.6f, StrokeCap.Round)
     drawLine(c, Offset(s * 0.12f, s * 0.88f), Offset(s * 0.25f, s * 0.75f), stroke, StrokeCap.Round)
 }
 
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawScissors(c: Color) {
+internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawScissors(c: Color) {
     val s = size.width
     val stroke = 1.6.dp.toPx()
     drawCircle(c, s * 0.14f, Offset(s * 0.22f, s * 0.78f), style = Stroke(stroke))
@@ -1095,7 +1095,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawScissors(c: Col
     drawLine(c, Offset(s * 0.68f, s * 0.68f), Offset(s * 0.25f, s * 0.08f), stroke, StrokeCap.Round)
 }
 
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawMuted(c: Color) {
+internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawMuted(c: Color) {
     val s = size.width
     val stroke = 1.6.dp.toPx()
     val body = Path().apply {

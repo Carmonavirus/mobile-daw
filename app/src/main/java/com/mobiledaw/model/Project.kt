@@ -57,6 +57,8 @@ data class Note(
      * up or down: the key still picks the chop, this changes its pitch.
      */
     val tune: Int = 0,
+    /** Muted with the piano roll's Mute tool: still shown (faded) but never played or exported. */
+    val muted: Boolean = false,
 )
 
 @Serializable
