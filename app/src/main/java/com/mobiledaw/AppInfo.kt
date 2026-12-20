@@ -26,6 +26,13 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.28", "2026-12-20T17:50:00Z",
+            listOf(
+                "Make unique for audio clips, like FL Studio: tap a clip you cut from a bigger sample and choose Make unique. It gets its own sound with only the part it plays, so it can't be stretched back out into the rest. The original sample stays whole for every other clip.",
+                "When several pieces were cut from one sample, All pieces makes each of them its own sound in one go. They're named guitar 2, guitar 3... left to right. Undo takes it back.",
+            ),
+        ),
+        Release(
             "0.12.27", "2026-12-20T17:30:00Z",
             listOf(
                 "Piano roll tools: Pencil, Cut and Mute now sit at the start of the row under the piano roll, like the playlist's. Pencil works as before.",
