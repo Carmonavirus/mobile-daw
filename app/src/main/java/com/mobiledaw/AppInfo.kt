@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.23", "2026-12-20T12:00:00Z",
+            listOf(
+                "Samples no longer click when they end. 808s and other one-shots that are cut off mid-wave used to stop dead on their last sample, which made a click. Now the last few milliseconds fade out smoothly (like FL Studio's declicking), at any pitch and when reversed. You hear the same sound otherwise.",
+            ),
+        ),
+        Release(
             "0.12.22", "2026-12-20T11:50:00Z",
             listOf(
                 "Channel rack: a sound that has notes in another pattern now shows that pattern's name (with its colour dot) next to its own name, e.g. \"slow\", or \"slow +1\" when it's in more. Above the channels, \"Hide\" tucks away every sound that's only used in other patterns, so the rack lists just what the pattern you're editing uses (plus sounds that aren't used anywhere yet). \"Show\" brings them back. The choice is remembered.",

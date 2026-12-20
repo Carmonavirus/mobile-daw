@@ -1,5 +1,6 @@
 // Imported-loop quality: stereo samples stay stereo, rate conversion keeps the treble, and the
 // master output is clean below full scale.
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <vector>
@@ -72,7 +73,41 @@ int main() {
         check(srr < 1e-6, "stereo: right channel stays silent", srr);
     }
 
-    // 3) The master output is untouched at normal levels and never passes full scale.
+    // 3) A sample that is cut off mid-wave (a typical 808 tail) must not click when it ends:
+    //    the engine fades the last few ms instead of jumping from full level to silence.
+    //    Played at C4 and pitched down an octave, forward and reversed.
+    for (int variant = 0; variant < 3; ++variant) {
+        const int sr = 48000, block = 256;
+        Core core;
+        core.setSampleRate(sr);
+        core.setBpm(120.0f);
+        core.setChannelCount(1);
+        core.setChannel(0, 8 /* sample */, 1.0f, 0.0f, false, false);
+        const bool reversed = variant == 2;
+        if (reversed) core.setChannelSampler(0, false, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0, true);
+        // A 50 Hz sine that stops right at a peak (14640 samples = 15 cycles + 1/4).
+        std::vector<float> s(14640);
+        for (size_t i = 0; i < s.size(); ++i) s[i] = 0.8f * float(std::sin(2 * kPi * 50.0 * double(i) / 48000.0));
+        if (reversed) std::reverse(s.begin(), s.end());  // the loud cut lands where reverse starts
+        core.setSample(0, s, 48000.0f);
+        const int key = variant == 1 ? 48 : 60;
+        core.setSequence({NoteEvent{0, 0, static_cast<int32_t>(kTicksPerBeat), key, 1.0f}}, kTicksPerBeat * 16);
+        core.setPlaying(true);
+        std::vector<float> buf(block * 2), mono;
+        for (int b = 0; b < 140; ++b) {
+            core.render(buf.data(), block);
+            for (int i = 0; i < block; ++i) mono.push_back(buf[2 * i]);
+        }
+        // A 50 Hz sine at 0.8 moves at most ~0.0053 per sample; a hard stop jumps ~0.8.
+        float jump = 0.0f;
+        for (size_t i = 1; i < mono.size(); ++i) jump = std::max(jump, std::fabs(mono[i] - mono[i - 1]));
+        const char* names[] = {"declick: cut-off sample ends without a jump",
+                               "declick: pitched-down cut-off sample ends smoothly",
+                               "declick: reversed sample starts without a jump"};
+        check(jump < 0.05f, names[variant], jump);
+    }
+
+    // 4) The master output is untouched at normal levels and never passes full scale.
     check(outputClip(0.5f) == 0.5f, "output: 0.5 passes unchanged", outputClip(0.5f));
     check(outputClip(-0.85f) == -0.85f, "output: -0.85 passes unchanged", outputClip(-0.85f));
     check(outputClip(3.0f) <= 1.0f && outputClip(3.0f) > 0.95f, "output: loud peaks are capped at full scale", outputClip(3.0f));
