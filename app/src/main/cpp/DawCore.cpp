@@ -304,6 +304,21 @@ float Core::sampleTick(Voice& v, const SampleData* data, const SampleShape* shap
         s *= e;
         sr *= e;
     }
+    if (!sliced) {
+        // Declick, like FL's sampler: many 808s and long one-shots are cut off mid-wave, so
+        // stopping on the last frame jumps straight to silence and clicks. Fade the final 4 ms
+        // before the end edge (measured in output time, so pitched-down notes fade just as
+        // smoothly). Reverse playback starts at that cut-off end, so it gets a 1 ms fade in too.
+        const double rate = static_cast<double>(sampleRate_);
+        const double toEnd = forward ? (hi - pos) : (pos - lo);
+        const double outLeft = toEnd / std::max(std::fabs(v.phase2), 1e-9);
+        double e = std::min(1.0, outLeft / (0.004 * rate));
+        if (!forward) e = std::min(e, static_cast<double>(v.age + 1) / (0.001 * rate));
+        if (e < 1.0) {
+            s *= static_cast<float>(e);
+            sr *= static_cast<float>(e);
+        }
+    }
     if (sliced) {
         // Chops are cut out of the middle of a sound: a 1 ms fade in and 3 ms fade out keep the
         // cuts from clicking, and the note's end fades the chop out (5 ms).
