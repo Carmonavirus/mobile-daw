@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.25", "2026-12-20T17:10:00Z",
+            listOf(
+                "Settings → Audio sync has a Test tune: tap Play and random notes loop on a little piano roll. Each note lights up when the screen thinks you hear it. If the light comes before the sound, slide Fine-tune right; if after, slide left, until they land together. Saved for each pair of earbuds. New notes picks a fresh tune.",
+            ),
+        ),
+        Release(
             "0.12.24", "2026-12-20T12:05:00Z",
             listOf(
                 "Changing a drum's sound: the sound list now stays open after you tap Use, so you can try one sound after another. The sound the drum has now is marked In use. Tap Done to close.",
