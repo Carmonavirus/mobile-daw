@@ -26,7 +26,7 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
-            "0.12.20", "2026-12-20T11:45:00Z",
+            "0.12.21", "2026-12-20T11:45:00Z",
             listOf(
                 "See notes: a Play button at the bottom plays the sound while a line runs across the notes, and the notes it passes light up, so you can see which notes play at that moment (the line follows your Bluetooth delay). Tap anywhere to play from there; Pause carries on from where it stopped.",
                 "See notes: Copy notes puts the notes on the piano roll's clipboard at the song's tempo, snapped to 1/16 steps (tiny blips left out). Open the piano roll, pick any sound, a drum or 808 too, and tap Paste.",
