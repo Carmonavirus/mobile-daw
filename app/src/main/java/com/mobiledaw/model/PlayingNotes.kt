@@ -12,7 +12,7 @@ fun Project.notesAt(tick: Int, song: Boolean, patternId: Long): List<Int> {
         !it.instrument.isDrum && !it.isChopped && !it.mute && (!anySolo || it.solo)
     }
     if (melodic.isEmpty() || tick < 0) return emptyList()
-    val pitches = sortedSetOf<Int>()
+    val pitches = HashSet<Int>()
     fun collect(pattern: Pattern, at: Int) {
         for (channel in melodic) {
             for (n in pattern.notesFor(channel.id)) {
@@ -29,5 +29,5 @@ fun Project.notesAt(tick: Int, song: Boolean, patternId: Long): List<Int> {
     } else {
         pattern(patternId)?.let { collect(it, tick % maxOf(1, it.lengthTicks)) }
     }
-    return pitches.toList()
+    return pitches.sorted()
 }
