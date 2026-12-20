@@ -57,9 +57,9 @@ object WavSlice {
         val fmt = fmtChunk(bytes) ?: return null
         val dataBytes = count * f.frameBytes
         val out = ByteBuffer.allocate(12 + fmt.size + 8 + dataBytes + (dataBytes and 1)).order(ByteOrder.LITTLE_ENDIAN)
-        out.put("RIFF".toByteArray()).putInt(out.capacity() - 8).put("WAVE".toByteArray())
+        out.put("RIFF".encodeToByteArray()).putInt(out.capacity() - 8).put("WAVE".encodeToByteArray())
         out.put(fmt)
-        out.put("data".toByteArray()).putInt(dataBytes)
+        out.put("data".encodeToByteArray()).putInt(dataBytes)
         out.put(bytes, f.dataStart + first * f.frameBytes, dataBytes)
         return out.array()
     }
@@ -81,5 +81,5 @@ object WavSlice {
     }
 
     private fun tag(bytes: ByteArray, at: Int): String =
-        if (at + 4 > bytes.size) "" else String(CharArray(4) { (bytes[at + it].toInt() and 0xFF).toChar() })
+        if (at + 4 > bytes.size) "" else CharArray(4) { (bytes[at + it].toInt() and 0xFF).toChar() }.concatToString()
 }
