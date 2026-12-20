@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.20", "2026-12-20T11:45:00Z",
+            listOf(
+                "Samples no longer click when they end. 808s and other one-shots that are cut off mid-wave used to stop dead on their last sample, which made a click. Now the last few milliseconds fade out smoothly (like FL Studio's declicking), at any pitch and when reversed. You hear the same sound otherwise.",
+            ),
+        ),
+        Release(
             "0.12.19", "2026-12-20T11:30:00Z",
             listOf(
                 "Playlist loop: tap the Loop button and type the start bar and end bar to loop (both bars are included). Dragging along the bar numbers still works, and Stop looping is in the same panel.",
