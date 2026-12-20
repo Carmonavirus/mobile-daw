@@ -26,6 +26,14 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.25", "2026-12-20T17:10:00Z",
+            listOf(
+                "Send audio and samples into a mixer track. Tap an audio clip on the playlist and use the new Mixer track picker: Master, any mixer track, or + New track named after the clip. That track's effects, volume and pan then apply to the clip.",
+                "In the Mixer, a track's ⋯ menu has Add sounds or audio…: tick channel rack sounds and playlist audio to send them through that track (every copy of a loop moves together). Untick to send it back to the master.",
+                "Deleting a mixer track now sends imported audio on it straight to the master instead of the recordings track.",
+            ),
+        ),
+        Release(
             "0.12.24", "2026-12-20T12:05:00Z",
             listOf(
                 "Changing a drum's sound: the sound list now stays open after you tap Use, so you can try one sound after another. The sound the drum has now is marked In use. Tap Done to close.",

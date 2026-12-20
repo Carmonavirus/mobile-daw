@@ -32,6 +32,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import com.mobiledaw.PlaylistTool
 import com.mobiledaw.model.AudioClip
+import com.mobiledaw.model.MASTER_TRACK_ID
+import com.mobiledaw.model.MAX_MIXER_TRACKS
 import com.mobiledaw.model.ClipStretch
 import com.mobiledaw.model.Clip
 import com.mobiledaw.model.ClipEdit
@@ -1313,6 +1315,8 @@ private fun AudioClipWindow(vm: DawViewModel, id: Long, onDismiss: () -> Unit) {
             }
         }
 
+        ClipMixerTrackRow(vm, clip)
+
         LabeledSlider(
             label = "Volume",
             value = clip.gain,
@@ -1333,6 +1337,71 @@ private fun AudioClipWindow(vm: DawViewModel, id: Long, onDismiss: () -> Unit) {
         }
         // Chop: open the sample chop tool in the piano roll with this clip's sound loaded.
         TextAction("Chop this sample", Modifier.fillMaxWidth().padding(top = 8.dp), strong = true) { vm.chopAudioClip(id); onDismiss() }
+    }
+}
+
+/**
+ * Which mixer track an audio clip plays through, with a picker: the master, any mixer track, or a new
+ * track named after the clip. The track's effects, volume and pan then apply to the clip.
+ */
+@Composable
+private fun ClipMixerTrackRow(vm: DawViewModel, clip: AudioClip) {
+    val p = vm.project
+    var open by remember { mutableStateOf(false) }
+    val routed = clip.trackId ?: p.recordingTrackId
+    val track = routed?.takeIf { it != MASTER_TRACK_ID }?.let { id -> p.mixerTracks.firstOrNull { it.id == id } }
+    val following = clip.trackId == null && track != null
+    Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Mixer track", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = DawColors.Ink)
+            Text(
+                when {
+                    track == null -> "Plays straight to the master. Pick a track to give it its own effects."
+                    following -> "Plays through ${track.name}, the recordings track."
+                    else -> "Plays through ${track.name}: its effects, volume and pan apply."
+                },
+                fontSize = 12.sp,
+                color = DawColors.Muted,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Box {
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(if (track != null) DawColors.AccentSoft else DawColors.Chip)
+                    .clickable { open = true }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+            ) {
+                Text(
+                    "→ " + (track?.name ?: "Master") + " ▾",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = DawColors.Ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 160.dp),
+                )
+            }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                DropdownMenuItem(
+                    text = { Text("Master") },
+                    onClick = { open = false; vm.routeAudioClips(listOf(clip.id), MASTER_TRACK_ID) },
+                )
+                p.mixerTracks.forEach { t ->
+                    DropdownMenuItem(
+                        text = { Text(if (t.id == p.recordingTrackId) "${t.name} (recordings)" else t.name) },
+                        onClick = { open = false; vm.routeAudioClips(listOf(clip.id), t.id) },
+                    )
+                }
+                if (p.mixerTracks.size < MAX_MIXER_TRACKS) {
+                    DropdownMenuItem(
+                        text = { Text("+ New track \"${clip.name.take(24)}\"") },
+                        onClick = { open = false; vm.routeAudioClipsToNewTrack(listOf(clip.id), clip.name) },
+                    )
+                }
+            }
+        }
     }
 }
 
