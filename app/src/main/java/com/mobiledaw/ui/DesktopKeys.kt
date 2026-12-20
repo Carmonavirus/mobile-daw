@@ -124,8 +124,9 @@ object Desktop {
             "Digit4" -> if (typing == TypingKeys.OFF) { switchTo(vm, Tab.MIXER); return true }
             "KeyL" -> { vm.switchMode(if (vm.mode == PlayMode.PATTERN) PlayMode.SONG else PlayMode.PATTERN); return true }
         }
-        // Playlist tools, FL-style: P pencil, C cut, M mute. (With the typing keyboard on, these letters play notes.)
-        if (vm.tab == Tab.PLAYLIST && !vm.recordMode) {
+        // Playlist and piano roll tools, FL-style: P pencil, C cut, M mute. (With the typing keyboard on, these letters play notes.)
+        val onPlaylist = vm.tab == Tab.PLAYLIST && !vm.recordMode
+        if (onPlaylist || pianoVisible(vm)) {
             val tool = when (code) {
                 "KeyP" -> com.mobiledaw.PlaylistTool.PENCIL
                 "KeyC" -> com.mobiledaw.PlaylistTool.CUT
@@ -133,7 +134,9 @@ object Desktop {
                 else -> null
             }
             if (tool != null) {
-                if (!repeat) vm.playlistTool = tool
+                if (!repeat) {
+                    if (onPlaylist) vm.playlistTool = tool else vm.pianoTool = tool
+                }
                 return true
             }
         }

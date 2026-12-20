@@ -8,7 +8,7 @@ object SequenceCompiler {
         val out = ArrayList<Int>()
         project.channels.forEachIndexed { index, ch ->
             pattern.notesFor(ch.id).forEach { n ->
-                if (n.start < pattern.lengthTicks) add(out, index, n.start, n, pattern.lengthTicks)
+                if (n.start < pattern.lengthTicks && !n.muted) add(out, index, n.start, n, pattern.lengthTicks)
             }
         }
         return Compiled(out.toIntArray(), pattern.lengthTicks)
@@ -26,7 +26,7 @@ object SequenceCompiler {
             val offset = clip.startTick - from
             project.channels.forEachIndexed { index, ch ->
                 pattern.notesFor(ch.id).forEach { n ->
-                    if (n.start in from until to) add(out, index, offset + n.start, n, to - n.start)
+                    if (n.start in from until to && !n.muted) add(out, index, offset + n.start, n, to - n.start)
                 }
             }
         }

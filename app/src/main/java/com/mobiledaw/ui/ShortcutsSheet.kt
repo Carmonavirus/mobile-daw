@@ -59,6 +59,7 @@ private val SECTIONS: List<Pair<String, List<Pair<String, String>>>> = listOf(
         "Arrow up / down" to "Move a semitone (Shift: an octave)",
         "Arrow left / right" to "Move one grid step (Shift: a bar)",
         "Esc" to "Clear the selection",
+        "P / C / M" to "Piano roll tools: Pencil, Cut, Mute",
     ),
     "Playlist and rack" to listOf(
         "P / C / M" to "Playlist tools: Pencil, Cut, Mute",

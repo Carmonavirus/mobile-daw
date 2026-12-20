@@ -2326,6 +2326,33 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         pianoSealTop()
     }
 
+    /** Piano roll tool (Pencil, Cut, Mute), the same tools and P/C/M keys as the playlist's. */
+    var pianoTool by mutableStateOf(PlaylistTool.PENCIL)
+
+    /**
+     * Cut tool: splits the note at [index] at [at] (from [com.mobiledaw.model.NoteTools.cutTick]).
+     * When that note is part of the selection, every selected note crossing [at] is cut. One undo step.
+     */
+    fun cutNotes(index: Int, at: Int) {
+        val ch = selectedChannel ?: return
+        val notes = selectedPattern.notesFor(ch.id)
+        val hit = notes.getOrNull(index) ?: return
+        val targets = if (hit in pianoSelection) notes.indices.filter { notes[it] in pianoSelection }.toSet() else setOf(index)
+        pianoSelection = pianoSelection - targets.map { notes[it] }.toSet()
+        editNotes { com.mobiledaw.model.NoteTools.cut(it, targets, at) }
+    }
+
+    /** Mute tool: mutes or unmutes the note at [index] (with the selection, when it is selected). */
+    fun toggleNoteMute(index: Int) {
+        val ch = selectedChannel ?: return
+        val notes = selectedPattern.notesFor(ch.id)
+        val hit = notes.getOrNull(index) ?: return
+        val targets = if (hit in pianoSelection) notes.indices.filter { notes[it] in pianoSelection }.toSet() else setOf(index)
+        val after = com.mobiledaw.model.NoteTools.toggleMute(notes, targets)
+        if (hit in pianoSelection) pianoSelection = targets.map { after[it] }.toSet()
+        editNotes { after }
+    }
+
     // ---------------------------------------------------------------- piano roll tools
 
     /** A short message shown over the piano roll for a moment ("Copied 12 notes"). */

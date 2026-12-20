@@ -43,6 +43,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.PointerType
@@ -67,6 +68,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.sp
 import com.mobiledaw.DawViewModel
+import com.mobiledaw.PlaylistTool
+import com.mobiledaw.model.NoteTools
 import com.mobiledaw.model.stepPitch
 import com.mobiledaw.model.Note
 import com.mobiledaw.model.TICKS_PER_BAR
@@ -164,6 +167,10 @@ fun PianoRollScreen(vm: DawViewModel, showPatternBar: Boolean = true) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         ) {
+            // The playlist's tools, for notes: Pencil draws/moves, Cut splits a note, Mute silences it.
+            ToolButton("Pencil", vm.pianoTool == PlaylistTool.PENCIL, { vm.pianoTool = PlaylistTool.PENCIL }) { c -> drawPencil(c) }
+            ToolButton("Cut", vm.pianoTool == PlaylistTool.CUT, { vm.pianoTool = PlaylistTool.CUT }) { c -> drawScissors(c) }
+            ToolButton("Mute", vm.pianoTool == PlaylistTool.MUTE, { vm.pianoTool = PlaylistTool.MUTE }) { c -> drawMuted(c) }
             GridDropdown(vm)
             Segmented(
                 options = listOf(false to "Key ${vm.project.keyLabel}", true to "All"),
@@ -324,6 +331,9 @@ private fun PianoRollCanvas(vm: DawViewModel, modifier: Modifier) {
         val lengthState = rememberUpdatedState(pattern.lengthTicks)
         val channelState = rememberUpdatedState(channel)
         val drawLengthState = rememberUpdatedState(vm.drawLength)
+        val toolState = rememberUpdatedState(vm.pianoTool)
+        // Cut tool held on a note: where it will be cut (pitch to tick), drawn as a line.
+        var cutLine by remember { mutableStateOf<Pair<Int, Int>?>(null) }
 
         fun tickAt(x: Float) = (x - gutter + scrollX) / pxPerTick
         fun pitchAt(y: Float) = HIGHEST_PITCH - floor((y - rulerH + scrollY) / rowH).toInt()
@@ -452,7 +462,38 @@ private fun PianoRollCanvas(vm: DawViewModel, modifier: Modifier) {
                             }
                             return@awaitEachGesture
                         }
-                        if (down.type == PointerType.Mouse) {
+                        val tool = toolState.value
+                        val isMouse = down.type == PointerType.Mouse
+                        val plainPress = !isMouse || (currentEvent.buttons.isPrimaryPressed &&
+                            currentEvent.keyboardModifiers.let { !it.isCtrlPressed && !it.isMetaPressed && !it.isShiftPressed })
+                        val cutIndex = if (tool == PlaylistTool.CUT && plainPress) hitNote(down.position) else -1
+                        if (cutIndex >= 0) {
+                            // Cut held on a note: a line follows the finger (on the grid) and the
+                            // note is cut there when the finger lifts, like the playlist's Cut.
+                            val note = notesState.value[cutIndex]
+                            fun place(x: Float) {
+                                cutLine = NoteTools.cutTick(note, tickAt(x), drawLengthState.value)?.let { note.pitch to it }
+                            }
+                            down.consume()
+                            place(down.position.x)
+                            var lifted = false
+                            while (true) {
+                                val e = awaitPointerEvent()
+                                if (e.changes.count { it.pressed } > 1) break // pinch zoom: no cut
+                                val c = e.changes.firstOrNull { it.id == down.id } ?: break
+                                c.consume()
+                                if (!c.pressed) {
+                                    lifted = true
+                                    break
+                                }
+                                place(c.position.x)
+                            }
+                            val at = cutLine?.second
+                            cutLine = null
+                            if (lifted && at != null) vm.cutNotes(cutIndex, at)
+                            return@awaitEachGesture
+                        }
+                        if (isMouse) {
                             // PC / laptop: FL-style mouse editing (see mouseGesture). Touch is unchanged below.
                             val buttons = currentEvent.buttons
                             val mods = currentEvent.keyboardModifiers
@@ -504,6 +545,17 @@ private fun PianoRollCanvas(vm: DawViewModel, modifier: Modifier) {
                                     val p0 = pitchAt(maxOf(a.y, b.y)); val p1 = pitchAt(minOf(a.y, b.y))
                                     val inside = notesState.value.filter { it.pitch in p0..p1 && it.start < t1 && it.start + it.length > t0 }.toSet()
                                     vm.pianoSelection = if (mods.isShiftPressed) before + inside else inside
+                                }
+                                return@awaitEachGesture
+                            }
+                            if (tool != PlaylistTool.PENCIL) {
+                                // Mute tool: a click mutes or unmutes the note. (Cut is handled above.)
+                                if (tool == PlaylistTool.MUTE && hitIndex >= 0) vm.toggleNoteMute(hitIndex)
+                                while (true) {
+                                    val e = awaitPointerEvent()
+                                    val c = e.changes.firstOrNull { it.id == down.id } ?: break
+                                    c.consume()
+                                    if (!c.pressed) break
                                 }
                                 return@awaitEachGesture
                             }
@@ -583,7 +635,9 @@ private fun PianoRollCanvas(vm: DawViewModel, modifier: Modifier) {
                             return@awaitEachGesture
                         }
                         val hit = hitNote(down.position)
-                        val original: Note? = notesState.value.getOrNull(hit)
+                        // Cut and Mute: a swipe scrolls, a tap uses the tool. Only the Pencil moves notes.
+                        val pencil = tool == PlaylistTool.PENCIL
+                        val original: Note? = if (pencil) notesState.value.getOrNull(hit) else null
                         // A touch that starts on a note resizes (near its right edge) or moves it;
                         // a touch on empty grid scrolls with one finger. A tap still places/deletes.
                         var mode = when {
@@ -670,7 +724,9 @@ private fun PianoRollCanvas(vm: DawViewModel, modifier: Modifier) {
                             }
                         }
                         if (mode == DragMode.RESIZE && dragging) lastApplied?.let { vm.rememberNote(it) }
-                        if (!dragging && !pinched) {
+                        if (!dragging && !pinched && !pencil) {
+                            if (tool == PlaylistTool.MUTE && hit >= 0) vm.toggleNoteMute(hit)
+                        } else if (!dragging && !pinched) {
                             // Tap: delete a note, or draw a new one.
                             if (original != null) {
                                 vm.deleteNote(channelState.value.id, hit)
@@ -780,7 +836,7 @@ private fun PianoRollCanvas(vm: DawViewModel, modifier: Modifier) {
             val hovered = notesState.value.getOrNull(hoveredIndex)
             val hoverEdge = hovered != null && hoverPos != null &&
                 noteX(hovered.start + hovered.length) - hoverPos.x < edgeGrab * 0.6f
-            if (hoverPos != null && hovered == null && hoverPos.x > gutter && hoverPos.y >= rulerH) {
+            if (vm.pianoTool == PlaylistTool.PENCIL && hoverPos != null && hovered == null && hoverPos.x > gutter && hoverPos.y >= rulerH) {
                 val tick = tickAt(hoverPos.x)
                 val pitch = pitchAt(hoverPos.y)
                 val g = vm.drawLength
@@ -800,7 +856,14 @@ private fun PianoRollCanvas(vm: DawViewModel, modifier: Modifier) {
                 if (x + w < gutter || x > size.width) return@forEach
                 val y = noteY(n.pitch) + (rowH - barH) / 2f
                 val picked = n in selection
-                drawRoundRect(if (picked) DawColors.Accent else DawColors.Note, Offset(x, y), Size(w, barH), CornerRadius(barH / 2f))
+                val fill = if (picked) DawColors.Accent else DawColors.Note
+                if (n.muted) {
+                    // Muted (Mute tool): a faded outline, so it's still there to unmute.
+                    drawRoundRect(fill.copy(alpha = 0.18f), Offset(x, y), Size(w, barH), CornerRadius(barH / 2f))
+                    drawRoundRect(fill.copy(alpha = 0.6f), Offset(x, y), Size(w, barH), CornerRadius(barH / 2f), style = Stroke(1.dp.toPx()))
+                } else {
+                    drawRoundRect(fill, Offset(x, y), Size(w, barH), CornerRadius(barH / 2f))
+                }
                 if (n == hovered) {
                     // Mouse hover: a soft ring, and a brighter right end where a drag resizes.
                     val pad = 2.dp.toPx()
@@ -823,10 +886,22 @@ private fun PianoRollCanvas(vm: DawViewModel, modifier: Modifier) {
                 if (w > pillW + 4.dp.toPx()) {
                     val px = x + 3.dp.toPx()
                     val py = noteY(n.pitch) + (rowH - pillH) / 2f
+                    val a = if (n.muted) 0.45f else 1f
                     drawRoundRect(DawColors.Card, Offset(px, py), Size(pillW, pillH), CornerRadius(pillH / 2f))
-                    drawRoundRect(DawColors.Ink, Offset(px, py), Size(pillW, pillH), CornerRadius(pillH / 2f), style = Stroke(1.dp.toPx()))
-                    drawText(label, topLeft = Offset(px + 4.dp.toPx(), py + 0.5.dp.toPx()))
+                    drawRoundRect(DawColors.Ink, Offset(px, py), Size(pillW, pillH), CornerRadius(pillH / 2f), alpha = a, style = Stroke(1.dp.toPx()))
+                    drawText(label, topLeft = Offset(px + 4.dp.toPx(), py + 0.5.dp.toPx()), alpha = a)
                 }
+            }
+
+            // Cut tool: the line where the note will be cut (held), or would be (mouse hover).
+            val cutAt = cutLine ?: if (vm.pianoTool == PlaylistTool.CUT && hovered != null && hoverPos != null) {
+                NoteTools.cutTick(hovered, tickAt(hoverPos.x), vm.drawLength)?.let { hovered.pitch to it }
+            } else null
+            cutAt?.let { (pitch, tick) ->
+                val x = noteX(tick)
+                val y = noteY(pitch)
+                drawLine(DawColors.Accent.copy(alpha = 0.35f), Offset(x, rulerH), Offset(x, size.height), 1.dp.toPx())
+                drawLine(DawColors.Accent, Offset(x, y - 3.dp.toPx()), Offset(x, y + rowH + 3.dp.toPx()), 2.dp.toPx(), StrokeCap.Round)
             }
 
             // The bar ruler: a strip along the top with the bar numbers. Tap it to set the start point.
