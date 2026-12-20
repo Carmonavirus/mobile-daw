@@ -55,6 +55,9 @@ import com.mobiledaw.TakeState
 import com.mobiledaw.audio.Recorder
 import com.mobiledaw.PlayMode
 import com.mobiledaw.Tab
+import com.mobiledaw.model.notesAt
+import com.mobiledaw.model.noteName
+import androidx.compose.ui.text.style.TextOverflow
 import com.mobiledaw.ui.screens.ChannelRackScreen
 import com.mobiledaw.ui.screens.MixerScreen
 import com.mobiledaw.ui.screens.PianoRollScreen
@@ -296,8 +299,39 @@ private fun Transport(vm: DawViewModel, onRecordMode: () -> Unit) {
                 )
             }
             if (vm.tab == Tab.PLAYLIST) RecordChip(onRecordMode, Modifier.padding(start = 14.dp))
-            // The moving soundwave of what is playing, in the room left of the play button's right side.
-            LiveWave(vm.waveHistory, Modifier.weight(1f).height(26.dp).padding(start = 12.dp))
+            // The notes playing right now (C4, G3...), in the room right of the play button.
+            PlayingNotes(vm, Modifier.weight(1f).padding(start = 12.dp), alignEnd = true)
+        }
+    }
+}
+
+/**
+ * The notes sounding right now, named like the piano roll's keys (C4, G3...), lowest first. In a
+ * rest the last notes stay, dimmed, so it reads like a display rather than flickering empty.
+ * Stopped, it is blank.
+ */
+@Composable
+private fun PlayingNotes(vm: DawViewModel, modifier: Modifier, alignEnd: Boolean) {
+    val song = vm.mode == PlayMode.SONG
+    val now = if (vm.playing) {
+        vm.project.notesAt(vm.positionTicks.toInt(), song, vm.selectedPatternId)
+    } else {
+        emptyList()
+    }
+    // Plain memory, not state: it only changes alongside a new reading, which recomposes anyway.
+    val held = remember { arrayOf(emptyList<Int>()) }
+    if (now.isNotEmpty()) held[0] = now else if (!vm.playing) held[0] = emptyList()
+    val shown = now.ifEmpty { held[0] }
+    Box(modifier.height(26.dp), contentAlignment = if (alignEnd) Alignment.CenterEnd else Alignment.CenterStart) {
+        if (shown.isNotEmpty()) {
+            Text(
+                shown.joinToString("  ") { noteName(it) },
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (now.isNotEmpty()) DawColors.Ink else DawColors.Muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -309,8 +343,8 @@ private fun Transport(vm: DawViewModel, onRecordMode: () -> Unit) {
 @Composable
 private fun LandscapeTransport(vm: DawViewModel, modifier: Modifier, onRecordMode: () -> Unit) {
     Row(modifier.padding(start = 14.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        // The moving soundwave of what is playing, right next to Play.
-        LiveWave(vm.waveHistory, Modifier.weight(1f).height(26.dp).padding(end = 12.dp))
+        // The notes playing right now (C4, G3...), right next to Play.
+        PlayingNotes(vm, Modifier.weight(1f).padding(end = 12.dp), alignEnd = false)
         Segmented(
             options = listOf(PlayMode.PATTERN to "PAT", PlayMode.SONG to "SONG"),
             selected = vm.mode,
