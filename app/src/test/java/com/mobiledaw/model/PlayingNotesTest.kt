@@ -34,4 +34,19 @@ class PlayingNotesTest {
         val mutedKeys = p.copy(channels = listOf(kick, keys.copy(mute = true)))
         assertEquals(emptyList<Int>(), mutedKeys.notesAt(0, song = false, patternId = 3L))
     }
+
+    @Test
+    fun samplesCountWhenPlayedAsAMelody() {
+        val hat = Channel(4L, "Open hat", Instrument.SAMPLE, sample = "hat.wav")
+        val bass = Channel(5L, "808", Instrument.SAMPLE, sample = "808.wav")
+        val pattern = Pattern(
+            6L, "P", 1,
+            mapOf(
+                4L to listOf(Note(0, TICKS_PER_STEP, hat.stepPitch)),
+                5L to listOf(Note(0, beat, 36), Note(beat, beat, 43)),
+            ),
+        )
+        val q = Project(name = "s", channels = listOf(hat, bass), patterns = listOf(pattern))
+        assertEquals(listOf("C2"), q.notesAt(0, song = false, patternId = 6L).map(::noteName))
+    }
 }

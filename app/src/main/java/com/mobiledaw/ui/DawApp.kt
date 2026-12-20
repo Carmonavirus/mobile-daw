@@ -323,9 +323,11 @@ private fun PlayingNotes(vm: DawViewModel, modifier: Modifier, alignEnd: Boolean
     if (now.isNotEmpty()) held[0] = now else if (!vm.playing) held[0] = emptyList()
     val shown = now.ifEmpty { held[0] }
     Box(modifier.height(26.dp), contentAlignment = if (alignEnd) Alignment.CenterEnd else Alignment.CenterStart) {
-        if (shown.isNotEmpty()) {
+        if (shown.isNotEmpty() || vm.playing) {
             Text(
-                shown.joinToString("  ") { noteName(it) },
+                // Playing with no named notes under the playhead (only drums or audio): a dim dash,
+                // so the readout is visibly there.
+                if (shown.isEmpty()) "–" else shown.joinToString("  ") { noteName(it) },
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
                 color = if (now.isNotEmpty()) DawColors.Ink else DawColors.Muted,
