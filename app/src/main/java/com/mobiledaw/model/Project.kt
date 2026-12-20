@@ -186,7 +186,7 @@ data class AudioClip(
     val path: String,
     val seconds: Float,
     val name: String = "Audio",
-    /** Mixer track this clip plays through; null = the project's recording track. */
+    /** Mixer track this clip plays through; null = the project's recording track, [MASTER_TRACK_ID] = straight to the master. */
     val trackId: Long? = null,
     /** Where the used part starts in the file, in seconds; [seconds] is how much of the file is used. */
     val offset: Float = 0f,
