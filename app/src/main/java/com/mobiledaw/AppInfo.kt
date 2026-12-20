@@ -26,6 +26,13 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.31", "2026-12-20T18:50:00Z",
+            listOf(
+                "The note readout next to Play now names notes played on imported samples too, like an 808 or a vocal sample played as a melody in the piano roll. Drum hits placed on steps (one pitch) still aren't named.",
+                "While playing with no named notes under the playhead (only drums or audio clips), it shows a dim dash, so you can see where the notes will appear.",
+            ),
+        ),
+        Release(
             "0.12.30", "2026-12-20T18:25:00Z",
             listOf(
                 "Playlist: every other group of 4 bars has a slightly different background again (bars 1-4, 9-12... plain, 5-8, 13-16... shaded), so it's easier to line up patterns. On dark themes the two shades had become almost the same colour.",
