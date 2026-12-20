@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.30", "2026-12-20T18:25:00Z",
+            listOf(
+                "Playlist: every other group of 4 bars has a slightly different background again (bars 1-4, 9-12... plain, 5-8, 13-16... shaded), so it's easier to line up patterns. On dark themes the two shades had become almost the same colour.",
+            ),
+        ),
+        Release(
             "0.12.28", "2026-12-20T17:50:00Z",
             listOf(
                 "Make unique for audio clips, like FL Studio: tap a clip you cut from a bigger sample and choose Make unique. It gets its own sound with only the part it plays, so it can't be stretched back out into the rest. The original sample stays whole for every other clip.",

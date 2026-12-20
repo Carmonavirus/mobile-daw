@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -684,11 +685,15 @@ fun PlaylistScreen(vm: DawViewModel) {
                             drawText(label, topLeft = Offset(bar * bw + 4.dp.toPx(), (header - label.size.height) / 2f))
                         }
                     }
-                    // Cells, shaded in groups of four bars.
+                    // Cells, shaded in groups of four bars (bars 1-4 plain, 5-8 shaded, ...). The
+                    // shaded colour is mixed from the plain cell toward the text colour so the two
+                    // stay apart on every theme; on dark themes Card and Chip were nearly equal.
                     val cellGap = if (barW < 24.dp) gap / 2f else gap
+                    val plainCell = DawColors.Card
+                    val shadedCell = lerp(plainCell, DawColors.Ink, if (DawColors.IsDark) 0.09f else 0.07f)
                     for (lane in 0 until rows) {
                         for (bar in 0 until bars) {
-                            val cell = if (bar % 8 < 4) DawColors.Card else DawColors.Chip.copy(alpha = 0.6f)
+                            val cell = if (bar % 8 < 4) plainCell else shadedCell
                             drawRoundRect(
                                 if (p.rowMuted(lane)) cell.copy(alpha = cell.alpha * 0.45f) else cell,
                                 Offset(bar * bw + cellGap, header + lane * lh + gap),
