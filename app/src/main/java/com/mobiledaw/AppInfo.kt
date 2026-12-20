@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.30", "2026-12-20T18:25:00Z",
+            listOf(
+                "Playlist: every other group of 4 bars has a slightly different background again (bars 1-4, 9-12... plain, 5-8, 13-16... shaded), so it's easier to line up patterns. On dark themes the two shades had become almost the same colour.",
+            ),
+        ),
+        Release(
             "0.12.29", "2026-12-20T18:10:00Z",
             listOf(
                 "The little soundwave next to Play now shows the notes playing in the song instead, named like the piano roll's keys: C4, G3, or a whole chord like C4  E4  G4, lowest first. It follows the pattern in PAT mode and every clip under the playhead in SONG mode.",
