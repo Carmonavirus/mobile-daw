@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.24", "2026-12-20T12:05:00Z",
+            listOf(
+                "Changing a drum's sound: the sound list now stays open after you tap Use, so you can try one sound after another. The sound the drum has now is marked In use. Tap Done to close.",
+            ),
+        ),
+        Release(
             "0.12.23", "2026-12-20T12:00:00Z",
             listOf(
                 "Samples no longer click when they end. 808s and other one-shots that are cut off mid-wave used to stop dead on their last sample, which made a click. Now the last few milliseconds fade out smoothly (like FL Studio's declicking), at any pitch and when reversed. You hear the same sound otherwise.",

@@ -138,8 +138,8 @@ fun KitPicker(
         SourceTabs(tab) { tab = it }
         if (tab != SoundSource.KITS) {
             SourcePage(vm, tab, actionLabel = if (replacing != null) "Use" else "+", drumMode = replacing?.instrument?.isDrum ?: forDrums) { choice ->
+                // Stay open after Use, so another sound can be tried straight away; Done closes.
                 vm.applyChoice(replacing?.id, choice)
-                if (replacing != null) onDismiss()
             }
             return@PreviewScreen
         }
@@ -185,6 +185,7 @@ fun KitPicker(
                                 SoundRow(
                                     sound = sound,
                                     playing = sound.path == lastPlayed,
+                                    inUse = replacing?.sample == sound.path,
                                     actionLabel = if (replacing != null) "Use" else "+",
                                     onPlay = {
                                         lastPlayed = sound.path
@@ -192,8 +193,8 @@ fun KitPicker(
                                     },
                                     onAction = {
                                         if (replacing != null) {
+                                            // Stay open after Use, so another sound can be tried straight away; Done closes.
                                             vm.setChannelSound(replacing.id, sound)
-                                            onDismiss()
                                         } else {
                                             vm.addSampleChannel(sound)
                                         }
@@ -326,7 +327,7 @@ internal fun TreeHeader(title: String, subtitle: String, open: Boolean, level: I
 }
 
 @Composable
-private fun SoundRow(sound: KitLibrary.Sound, playing: Boolean, actionLabel: String, onPlay: () -> Unit, onAction: () -> Unit) {
+private fun SoundRow(sound: KitLibrary.Sound, playing: Boolean, actionLabel: String, onPlay: () -> Unit, onAction: () -> Unit, inUse: Boolean = false) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -340,6 +341,10 @@ private fun SoundRow(sound: KitLibrary.Sound, playing: Boolean, actionLabel: Str
         Box(Modifier.size(6.dp).clip(CircleShape).background(if (playing) DawColors.Accent else DawColors.LineStrong))
         Spacer(Modifier.width(10.dp))
         Text(sound.name, fontSize = 14.sp, color = DawColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        // The picker stays open after Use, so mark which sound the channel has now.
+        if (inUse) {
+            Text("In use", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = DawColors.Accent, modifier = Modifier.padding(horizontal = 8.dp))
+        }
         Box(
             Modifier
                 .size(width = 52.dp, height = 34.dp)
