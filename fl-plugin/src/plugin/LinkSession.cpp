@@ -74,12 +74,12 @@ void LinkSession::begin() {
         };
         ev.connecting = [onMain] {
             onMain([](LinkSession& s) {
-                s.set(Stage::Working, "Connecting", "Found your phone, linking up\u2026");
+                s.set(Stage::Working, "Connecting", juce::String::fromUTF8("Found your phone, linking up\u2026"));
                 s.busy_ = true;
             });
         };
         ev.connected = [onMain] {
-            onMain([](LinkSession& s) { s.set(Stage::Working, "Connected", "Your phone is getting the project ready\u2026"); });
+            onMain([](LinkSession& s) { s.set(Stage::Working, "Connected", juce::String::fromUTF8("Your phone is getting the project ready\u2026")); });
         };
         ev.incoming = [onMain](const std::string& name, int64_t size, int stems) {
             onMain([name, size, stems](LinkSession& s) {
@@ -108,7 +108,7 @@ void LinkSession::begin() {
     }
     link_.clear();
     trouble_.clear();
-    set(Stage::Working, "One moment", "Making a QR code\u2026");
+    set(Stage::Working, "One moment", juce::String::fromUTF8("Making a QR code\u2026"));
     receiver_->start();
 }
 
@@ -128,7 +128,7 @@ void LinkSession::restore(const juce::File& folder) {
 }
 
 void LinkSession::received(const juce::String& path) {
-    set(Stage::Working, "Unpacking", "Saving \"" + incomingName_ + "\" next to your FL Studio projects\u2026", 1.0f);
+    set(Stage::Working, "Unpacking", "Saving \"" + incomingName_ + juce::String::fromUTF8("\" next to your FL Studio projects\u2026"), 1.0f);
     juce::WeakReference<LinkSession> weak(this);
     juce::File zip(path);
     juce::Thread::launch([weak, zip] {

@@ -113,7 +113,7 @@ try {
   const pkg = zip(path.join(tmp, 'pkg.zip'), {
     'mobile-daw-fl.json': JSON.stringify({ format: 1, name: 'Night drive', bpm: 140, key: 'A minor', bars: 2, stems: ['Stems/01 Kick.wav', 'Stems/02 Bass.wav'] }),
     'Stems/01 Kick.wav': kick, 'Stems/02 Bass.wav': bass,
-    'MIDI/Night drive.mid': midi, 'MIDI/Channels/01 Kick.mid': midi, 'MIDI/Channels/02 Bass.mid': midi,
+    'MIDI/Night drive.mid': midi, 'MIDI/Channel rack/All channels.mid': midi, 'MIDI/Channels/01 Kick.mid': midi, 'MIDI/Channels/02 Bass.mid': midi,
     'MIDI/Patterns/01 Pattern 1.mid': midi, 'Sounds/kick.wav': sample,
   });
   const one = plugin(path.join(tmp, 'status1.txt'));
@@ -127,6 +127,7 @@ try {
   const same = (rel, want) => { const f = path.join(folder, rel); return fs.existsSync(f) && fs.readFileSync(f).equals(want); };
   check(same('Stems/01 Kick.wav', kick) && same('Stems/02 Bass.wav', bass), 'both stems are in Documents/Mobile DAW/FL Studio/Night drive/Stems, byte for byte');
   check(same('MIDI/Channels/02 Bass.mid', midi) && same('MIDI/Night drive.mid', midi), 'the MIDI files are there');
+  check(same('MIDI/Channel rack/All channels.mid', midi), 'the one-drag Channel rack MIDI is there');
   check(same('Sounds/kick.wav', sample), 'the sample is in Sounds');
   check(!fs.existsSync(path.join(os.tmpdir(), 'Mobile DAW Link', 'incoming.zip')), 'the downloaded .zip was cleaned up');
   one.kill();

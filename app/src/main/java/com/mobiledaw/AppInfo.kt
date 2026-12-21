@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.46", "2026-12-21T19:30:00Z",
+            listOf(
+                "FL Studio: one drag for the whole Channel rack. The plugin now has \"All channels\" at the top of the MIDI: drop it on FL's Channel rack and every channel arrives as its own FL channel, named after it, with its notes (drums too, each on its own channel). Songs with more than 16 channels get one file per 16. Update the plugin from Transfer by QR → Get the FL Studio plugin for the new row and for the dots in its tempo line showing properly on Windows.",
+            ),
+        ),
+        Release(
             "0.12.45", "2026-12-21T19:00:00Z",
             listOf(
                 "New: Settings → Update now updates the app by itself. It checks for a newer build, downloads it inside the app with a progress bar and opens Android's installer, so you no longer need the browser. Your projects are kept.",

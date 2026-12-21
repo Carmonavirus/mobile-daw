@@ -8,6 +8,8 @@
  *   mobile-daw-fl.json          name, tempo, key, bars (written by the phone)
  *   Stems/NN <channel>.wav      every channel / mixer track, full song length, all start at bar 1
  *   MIDI/<song>.mid             the whole song, every channel
+ *   MIDI/Channel rack/*.mid     every channel on its own MIDI channel (16 per file): one drag
+ *                               onto the Channel rack makes a channel per part
  *   MIDI/Channels/NN <ch>.mid   one channel each (drops onto one FL channel)
  *   MIDI/Patterns/NN <p>.mid    one pattern each
  *   Sounds/<file>               the samples the channels use
@@ -24,6 +26,7 @@ struct ReceivedProject {
         juce::String hint;   // what to do with it in FL Studio
         juce::Array<juce::File> files;
         bool dragAll = false; // the whole group drags as one (stems onto the Playlist)
+        bool highlight = false; // each row is a main action (drawn like "All stems")
     };
     std::vector<Group> groups;
 
