@@ -23,7 +23,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import com.mobiledaw.ui.fullScreenDialogProperties
 import com.mobiledaw.DawViewModel
 import com.mobiledaw.model.ClipSettings
 import com.mobiledaw.model.EffectType
@@ -43,7 +43,7 @@ fun EffectEditor(vm: DawViewModel, trackId: Long, effectId: Long) {
         LaunchedEffect(Unit) { vm.closeEffect() }
         return
     }
-    Dialog(onDismissRequest = vm::closeEffect, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = vm::closeEffect, properties = fullScreenDialogProperties()) {
         Column(
             Modifier
                 .fillMaxSize()

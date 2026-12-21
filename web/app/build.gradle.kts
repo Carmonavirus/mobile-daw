@@ -20,6 +20,7 @@ val androidOnly = listOf(
     "com/mobiledaw/export/ExportStorage.kt",
     "com/mobiledaw/cloud/CloudPlatform.kt",
     "com/mobiledaw/ui/ResizeCursor.kt",
+    "com/mobiledaw/ui/FullScreenDialog.kt",
     "com/mobiledaw/sound/MediaPrep.kt",
     "com/mobiledaw/sound/ReelBrowser.kt",
     "com/mobiledaw/transfer/QrLink.kt",
