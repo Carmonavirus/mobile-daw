@@ -26,9 +26,15 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
-            "0.12.40", "2026-12-21T12:30:00Z",
+            "0.12.41", "2026-12-21T12:30:00Z",
             listOf(
                 "New: send the song you're working on straight into FL Studio. Install the free Mobile DAW Link plugin on your computer (Projects → Transfer by QR → Get the FL Studio plugin), add it to FL Studio's Channel rack and it shows a QR code. On the phone open Projects → Transfer by QR → This phone → FL Studio and scan it. Every channel arrives as a stem (all from bar 1, effects included), plus MIDI for the whole song, each channel and each pattern, and the samples your channels use. Drag \"All stems\" from the plugin onto FL's Playlist and the song is there, lined up.",
+            ),
+        ),
+        Release(
+            "0.12.40", "2026-12-21T11:00:00Z",
+            listOf(
+                "See notes: the Play bar with the time and Copy notes really sits above the phone's navigation bar now. The window measures the visible part of the screen itself, because some phones never told it where the bar was. Settings, the sound browser and effect windows use the same fix.",
             ),
         ),
         Release(
