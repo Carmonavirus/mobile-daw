@@ -20,7 +20,7 @@ import java.util.zip.ZipOutputStream
  *   mobile-daw-fl.json          name, tempo, key, bars
  *   Stems/NN <channel>.wav      every channel / mixer track, 24-bit, the whole song, all from bar 1
  *   MIDI/<song>.mid             every channel's notes
- *   MIDI/Channel rack/*.mid     every channel, each on its own MIDI channel (16 per file): one drag
+ *   MIDI/Channel rack/All channels.mid: every channel, each on its own MIDI channel (16 per file): one drag
  *                               onto FL's Channel rack makes a channel per part, with its notes
  *   MIDI/Channels/NN <ch>.mid   one channel each (drops onto one FL channel)
  *   MIDI/Patterns/NN <p>.mid    one pattern each
