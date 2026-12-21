@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.39", "2026-12-21T10:30:00Z",
+            listOf(
+                "Fixed: the app closed straight away on opening when the last project you had open has audio clips on the playlist (since 0.12.38). It opens normally again, with your project as you left it.",
+            ),
+        ),
+        Release(
             "0.12.38", "2026-12-21T01:15:00Z",
             listOf(
                 "Fixed: in a song with lots of audio clips, the newest ones (like chops cut from a sample and placed on the playlist) stayed silent while the rest played. Every sound only had room for 32 rack channels and audio clips together, and clips past that were skipped without a word. Clips now share that room: pieces and copies of the same sound play from one place, and small separate files (pieces made unique) are packed together, so a song can have hundreds of clips and every one plays.",

@@ -108,6 +108,15 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
     /** Slice edges each engine slot was last given (sample chop), so unchanged ones aren't resent. */
     private val sentSlices = arrayOfNulls<List<Float>>(NativeEngine.MAX_CHANNELS)
     private val sentRegions = arrayOfNulls<List<Float>>(NativeEngine.MAX_CHANNELS)
+
+    /** Where each sound sits inside a shared clip slot's sample (in frames), and its rate. */
+    private class ClipPack(val key: String, val starts: IntArray, val lengths: IntArray, val rates: FloatArray)
+
+    /**
+     * Must stay above init {}: init calls syncEngine(), which reads this for any project with
+     * audio clips. Declared below init it was still null there, and the app crashed on launch.
+     */
+    private val clipPacks = arrayOfNulls<ClipPack>(NativeEngine.MAX_CHANNELS)
     private val pendingFontLoads = mutableSetOf<String>()
 
     /** True while a SoundFont is being read into memory (takes a second or two). */
@@ -672,11 +681,6 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         sentRegions[slot] = regions
         NativeEngine.setChannelRegions(slot, regions?.toFloatArray())
     }
-
-    /** Where each sound sits inside a shared clip slot's sample (in frames), and its rate. */
-    private class ClipPack(val key: String, val starts: IntArray, val lengths: IntArray, val rates: FloatArray)
-
-    private val clipPacks = arrayOfNulls<ClipPack>(NativeEngine.MAX_CHANNELS)
 
     private fun syncClipSlot(s: com.mobiledaw.model.ClipSlots.Slot) {
         val slot = s.index
