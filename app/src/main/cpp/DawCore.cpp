@@ -408,6 +408,19 @@ void Core::setChannelSlices(int index, const float* edges, int count) {
     p.sliceCount.store(n > 1 ? n - 1 : 0);
 }
 
+void Core::setChannelRegions(int index, const float* regions, int count) {
+    if (index < 0 || index >= kMaxChannels) return;
+    auto& p = params_[index];
+    const int n = (regions == nullptr || count < 3) ? 0 : std::min(count / 3, kMaxRegions);
+    // Off first so the audio thread never reads half-written regions as live.
+    p.regionCount.store(0);
+    for (int i = 0; i < n * 3; ++i) {
+        const float v = regions[i];
+        p.regions[static_cast<size_t>(i)].store(std::isfinite(v) ? std::max(v, 0.0f) : 0.0f);
+    }
+    p.regionCount.store(n);
+}
+
 void Core::setChannelClip(int index, bool resumeMidway) {
     if (index < 0 || index >= kMaxChannels) return;
     params_[index].resumeMidway.store(resumeMidway);
@@ -548,8 +561,15 @@ Voice* Core::trigger(int channel, int pitch, float velocity, int64_t gateSamples
         tune = (pitch >> 8) - kTuneBias;
         pitch &= 0xFF;
     }
+    // Shared audio-clip slot: the key picks the clip's region; other keys stay silent.
+    const int regions = instrument == kSample ? params_[channel].regionCount.load() : 0;
+    int region = -1;
+    if (regions > 0) {
+        region = pitch - kSliceRootKey;
+        if (region < 0 || region >= regions) return nullptr;
+    }
     // Sliced sample: the key picks the slice; keys outside the slices stay silent.
-    const int slices = instrument == kSample ? params_[channel].sliceCount.load() : 0;
+    const int slices = (instrument == kSample && region < 0) ? params_[channel].sliceCount.load() : 0;
     int slice = -1;
     if (slices > 0) {
         slice = pitch - kSliceRootKey;
@@ -594,10 +614,26 @@ Voice* Core::trigger(int channel, int pitch, float velocity, int64_t gateSamples
         const int transpose = params_[channel].pitchSemis.load();
         // Slices play at the sample's own pitch (plus Pitch and the note's transpose); a plain
         // sample follows the key from C4.
-        const int semis = (slice >= 0 ? 0 : pitch - 60) + transpose + tune;
-        const double step = rate / sampleRate_ * std::pow(2.0, semis / 12.0);
+        const int semis = (slice >= 0 || region >= 0 ? 0 : pitch - 60) + transpose + tune;
+        double step = rate / sampleRate_ * std::pow(2.0, semis / 12.0);
         const SampleShape shape = shapeFor(channel);
         double lo = shape.start, hi = shape.end;
+        if (region >= 0) {
+            // A clip's region plays to its own end (like a whole-file clip), at its file's rate.
+            const auto& r = params_[channel].regions;
+            const double n = data ? static_cast<double>(data->frames.size()) : 0.0;
+            lo = std::min(static_cast<double>(r[static_cast<size_t>(region * 3)].load()), n);
+            hi = std::min(static_cast<double>(r[static_cast<size_t>(region * 3 + 1)].load()), n);
+            const double regionRate = r[static_cast<size_t>(region * 3 + 2)].load();
+            if (regionRate > 0.0) step *= regionRate / rate;
+            if (hi - lo < 4.0) {
+                target->active = false;
+                return nullptr;
+            }
+            target->sliceLo = lo;
+            target->sliceHi = hi;
+            target->sliceGate = 0;
+        }
         if (slice >= 0 && data && !data->frames.empty()) {
             const double n = static_cast<double>(data->frames.size());
             const auto& edges = params_[channel].sliceEdges;

@@ -24,6 +24,9 @@ constexpr int kScopeSize = 4096;
 // Sample chop: a sliced channel plays slice i on key kSliceRootKey + i, at the sample's own pitch.
 constexpr int kMaxSlices = 128;
 constexpr int kSliceRootKey = 60;
+// Shared audio-clip slots: one slot plays many playlist clips, each a region of its sample on
+// key kSliceRootKey + i (see Core::setChannelRegions).
+constexpr int kMaxRegions = 64;
 // A note's pitch can carry a transpose for that note alone (e.g. a chop group an octave up):
 // pitch = key + (semitones + kTuneBias) * 256. Plain pitches (< 256) carry none.
 constexpr int kTuneBias = 64;
@@ -89,6 +92,10 @@ struct ChannelParams {
     // sliceCount + 1 edges). 0 slices = a normal sampler channel.
     std::atomic<int> sliceCount{0};
     std::array<std::atomic<float>, kMaxSlices + 1> sliceEdges{};
+    // Audio-clip regions: start frame, end frame and sample rate of each region of the sample
+    // (regionCount regions). 0 regions = the slot isn't shared by several clips.
+    std::atomic<int> regionCount{0};
+    std::array<std::atomic<float>, kMaxRegions * 3> regions{};
 };
 
 // Per-block snapshot of a sample channel's trim and envelope, in sample frames (times) / 0..1 (level).
@@ -145,6 +152,11 @@ public:
     // Sample chop: `count` edges (0..1 of the sample, ascending) cut the channel's sample into
     // count - 1 slices, played from key kSliceRootKey up. Fewer than 2 edges turns slicing off.
     void setChannelSlices(int index, const float* edges, int count);
+    // Audio-clip regions for a sample slot: `count` floats, (start frame, end frame, sample rate)
+    // per region. Region i plays on key kSliceRootKey + i from its start to its end at its own
+    // rate, never choking the others, so many playlist clips (of one or several files packed
+    // into the slot's sample) share one slot. Fewer than 3 floats turns regions off.
+    void setChannelRegions(int index, const float* regions, int count);
     // Sample gain (Boost / Normalize), linear, 0..64. Peaks above ~0.8 are soft clipped when boosted.
     void setChannelBoost(int index, float gain);
     void setMasterVolume(float v) { master_.store(v); }
