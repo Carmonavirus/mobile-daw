@@ -26,16 +26,14 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
-            "0.12.37", "2026-12-21T00:50:00Z",
+            "0.12.37", "2026-12-21T01:00:00Z",
             listOf(
                 "Fixed: in a song with lots of audio clips, the newest ones (like chops cut from a sample and placed on the playlist) stayed silent while the rest played. Every sound only had room for 32 rack channels and audio clips together, and clips past that were skipped without a word. Clips now share that room: pieces and copies of the same sound play from one place, and small separate files (pieces made unique) are packed together, so a song can have hundreds of clips and every one plays.",
             ),
         ),
         Release(
-            "0.12.36", "2026-12-21T00:40:00Z",
-            ),
-        ),
-        Release(
+            "0.12.36", "2026-12-21T00:50:00Z",
+            listOf(
                 "See notes: the Play bar with the time and Copy notes no longer hides under the phone's navigation bar. Settings, the sound browser and effect windows also stop above it now.",
             ),
         ),
