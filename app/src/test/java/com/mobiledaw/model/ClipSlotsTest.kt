@@ -29,7 +29,7 @@ class ClipSlotsTest {
             for (bar in 0 until 6) clips += clip(id++, path, bar * 2f, 2f, 120f, start = bar * TICKS_PER_BAR, lane = lane)
             for (chop in 0 until 3) clips += clip(id++, path, 30f + chop * 0.5f, 0.5f, 120f, start = 28 * TICKS_PER_BAR + chop * TICKS_PER_BEAT, lane = lane)
         }
-        val p = Project(name = "t", channels = channels(20), audioClips = clips)
+        val p = Project(name = "t", channels = channels(20), patterns = emptyList(), audioClips = clips)
         assertEquals(36, clips.size) // more clips than the 12 slots left after the rack
         val layout = ClipSlots.layout(p)
         assertEquals(0, layout.dropped)
@@ -47,7 +47,7 @@ class ClipSlotsTest {
     @Test
     fun copiesOfTheSamePieceShareOneRegion() {
         val clips = (0 until 40).map { clip(it.toLong(), "loop.wav", 0f, 2f, 2f, start = it * TICKS_PER_BAR) }
-        val layout = ClipSlots.layout(Project(name = "t", channels = channels(4), audioClips = clips))
+        val layout = ClipSlots.layout(Project(name = "t", channels = channels(4), patterns = emptyList(), audioClips = clips))
         assertEquals(1, layout.slots.size)
         assertEquals(1, layout.slots[0].regions.size)
     }
@@ -57,7 +57,7 @@ class ClipSlotsTest {
         // Chops made unique: each its own small file. They pack into one slot; a long stem doesn't.
         val chops = (0 until 12).map { clip(it.toLong(), "imports/guitar ${it + 2}.wav", 0f, 0.5f, 0.5f, start = it * TICKS_PER_BEAT) }
         val stem = clip(100L, "imports/stem.wav", 0f, 180f, 180f)
-        val layout = ClipSlots.layout(Project(name = "t", channels = channels(30), audioClips = chops + stem))
+        val layout = ClipSlots.layout(Project(name = "t", channels = channels(30), patterns = emptyList(), audioClips = chops + stem))
         assertEquals(0, layout.dropped)
         assertEquals(2, layout.slots.size)
         val chopSlot = layout.slots.first { it.clips.size == 12 }
@@ -73,7 +73,7 @@ class ClipSlotsTest {
         val reversed = clip(3L, "a.wav", 2f, 1f, 4f).copy(reverse = true)
         val routed = clip(4L, "a.wav", 0f, 1f, 4f).copy(trackId = 7L)
         val muted = clip(5L, "a.wav", 0f, 1f, 4f).copy(muted = true)
-        val layout = ClipSlots.layout(Project(name = "t", channels = channels(2), audioClips = listOf(a, louder, reversed, routed, muted)))
+        val layout = ClipSlots.layout(Project(name = "t", channels = channels(2), patterns = emptyList(), audioClips = listOf(a, louder, reversed, routed, muted)))
         assertEquals(4, layout.slots.size)
         assertNull(layout.of(muted))
         assertEquals(listOf(2, 3, 4, 5), listOf(a, louder, reversed, routed).map { layout.of(it)!!.first })
@@ -82,7 +82,7 @@ class ClipSlotsTest {
     @Test
     fun regionsAreTheClipsTrimAsFractionsOfTheFile() {
         val c = clip(1L, "a.wav", 1f, 2f, 4f)
-        val slot = ClipSlots.layout(Project(name = "t", channels = channels(1), audioClips = listOf(c))).slots.single()
+        val slot = ClipSlots.layout(Project(name = "t", channels = channels(1), patterns = emptyList(), audioClips = listOf(c))).slots.single()
         assertEquals(ClipSlots.Region("a.wav", 0.25f, 0.75f), slot.regions.single())
     }
 }
