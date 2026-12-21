@@ -26,9 +26,16 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
-            "0.12.34", "2026-12-21T00:50:00Z",
+            "0.12.35", "2026-12-21T00:50:00Z",
             listOf(
                 "Fixed: in a song with lots of audio clips, the newest ones (like chops cut from a sample and placed on the playlist) stayed silent while the rest played. Every sound only had room for 32 rack channels and audio clips together, and clips past that were skipped without a word. Clips now share that room: pieces and copies of the same sound play from one place, and small separate files (pieces made unique) are packed together, so a song can have hundreds of clips and every one plays.",
+            ),
+        ),
+        Release(
+            "0.12.34", "2026-12-21T00:20:00Z",
+            listOf(
+                "Audio clip window scrolls again, so Mute, Clone, Delete, Make unique and Chop are back at the bottom (the Mixer track row had pushed them off screen).",
+                "Mixer track row is just the name and the track picker now, without the explanation text.",
             ),
         ),
         Release(
