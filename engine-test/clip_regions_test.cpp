@@ -30,10 +30,14 @@ static double rms(const std::vector<float>& x, size_t from, size_t to) {
     return std::sqrt(e / std::max<size_t>(1, to - from));
 }
 
-// File A: 2 s of 200 Hz at 48 kHz. File B: 2 s of 300 Hz at 24 kHz. Packed A, gap, B.
-static const int lenA = sr * 2, gap = 64, lenB = 24000 * 2;
+// File A: 2 s of 200 Hz at packRate. File B: 2 s of 300 Hz at packRate / 2. Packed A, gap, B.
+// packRate 48 kHz matches the output; 44.1 kHz (most imported files) makes setSample resample
+// the pack, and the regions (given in the pack's own frames) must still land and play in time.
+static int packRate = sr;
 
 static Core* makeCore() {
+    const int rateB = packRate / 2;
+    const int lenA = packRate * 2, gap = 64, lenB = rateB * 2;
     auto* core = new Core();
     core->setSampleRate(sr);
     core->setBpm(120);  // one beat = 0.5 s = kTicksPerBeat ticks
@@ -42,14 +46,14 @@ static Core* makeCore() {
     core->setChannelSampler(0, false, 0.0f, 1.0f, 0, 0, 0, 0, 1.0f, 0.005f, 0, 0, false);
     core->setChannelClip(0, true);
     std::vector<float> s(static_cast<size_t>(lenA + gap + lenB), 0.0f);
-    for (int n = 0; n < lenA; ++n) s[static_cast<size_t>(n)] = 0.5f * std::sin(2 * M_PI * 200.0 * n / sr);
-    for (int n = 0; n < lenB; ++n) s[static_cast<size_t>(lenA + gap + n)] = 0.5f * std::sin(2 * M_PI * 300.0 * n / 24000.0);
-    core->setSample(0, s, static_cast<float>(sr));
+    for (int n = 0; n < lenA; ++n) s[static_cast<size_t>(n)] = 0.5f * std::sin(2 * M_PI * 200.0 * n / packRate);
+    for (int n = 0; n < lenB; ++n) s[static_cast<size_t>(lenA + gap + n)] = 0.5f * std::sin(2 * M_PI * 300.0 * n / rateB);
+    core->setSample(0, s, static_cast<float>(packRate));
     const float a0 = 0, b0 = static_cast<float>(lenA + gap);
     const float regions[] = {
-        a0, a0 + lenA, static_cast<float>(sr),               // key 60: all of A
-        b0, b0 + lenB, 24000.0f,                              // key 61: all of B
-        b0 + lenB / 4.0f, b0 + lenB / 2.0f, 24000.0f,         // key 62: 0.5 s of B
+        a0, a0 + lenA, static_cast<float>(packRate),          // key 60: all of A
+        b0, b0 + lenB, static_cast<float>(rateB),             // key 61: all of B
+        b0 + lenB / 4.0f, b0 + lenB / 2.0f, static_cast<float>(rateB),  // key 62: 0.5 s of B
     };
     core->setChannelRegions(0, regions, 9);
     return core;
@@ -75,7 +79,8 @@ static std::vector<float> play(std::vector<NoteEvent> events, int frames, int64_
     return out;
 }
 
-int main() {
+static bool runAll() {
+    std::printf("-- pack at %d Hz, output %d Hz --\n", packRate, sr);
     bool ok = true;
     const int beat = kTicksPerBeat;
     // Key 61 plays file B at its own rate: 300 Hz (not 600 Hz, as a 48 kHz read would give).
@@ -119,6 +124,20 @@ int main() {
         std::printf("resume midway: 300 Hz %.4f\n", g);
         ok &= g > 0.05;
     }
+    // Key 60 lasts its whole 2 s (not cut short or stretched by a rate mix-up).
+    {
+        const auto out = play({{0, 0, beat * 4, 60, 1.0f}}, sr * 5 / 2);
+        const double inside = rms(out, sr * 18 / 10, sr * 19 / 10), after = rms(out, sr * 21 / 10, sr * 24 / 10);
+        std::printf("key 60 length: rms at 1.85 s %.4f, after 2.1 s %.5f\n", inside, after);
+        ok &= inside > 0.1 && after < 1e-3;
+    }
+    return ok;
+}
+
+int main() {
+    bool ok = runAll();
+    packRate = 44100;
+    ok &= runAll();
     std::printf(ok ? "PASS\n" : "FAIL\n");
     return ok ? 0 : 1;
 }

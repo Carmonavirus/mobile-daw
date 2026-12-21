@@ -45,6 +45,10 @@ struct SampleData {
     std::vector<float> frames;
     std::vector<float> right;
     float sampleRate = 48000.0f;
+    // Rate the frames were handed over at. When it differs from the output rate, setSample
+    // resamples them, so positions given in the original frames (audio-clip regions) must be
+    // scaled by sampleRate / sourceRate.
+    float sourceRate = 48000.0f;
 };
 
 // Sample slot used to audition sounds in the kit browser without touching any channel.

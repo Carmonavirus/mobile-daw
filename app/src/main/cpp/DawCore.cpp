@@ -56,6 +56,7 @@ void Core::setSample(int slot, std::vector<float> left, std::vector<float> right
     const float src = sampleRate > 0 ? sampleRate : 44100.0f;
     const float dst = static_cast<float>(sampleRate_);
     if (right.size() != left.size()) right.clear();
+    data->sourceRate = src;
     if (std::fabs(src - dst) > 0.5f && !left.empty()) {
         data->frames = resampleSinc(left, src, dst);
         if (!right.empty()) data->right = resampleSinc(right, src, dst);
@@ -620,12 +621,17 @@ Voice* Core::trigger(int channel, int pitch, float velocity, int64_t gateSamples
         double lo = shape.start, hi = shape.end;
         if (region >= 0) {
             // A clip's region plays to its own end (like a whole-file clip), at its file's rate.
+            // Regions are in the frames as they were handed over; setSample may have resampled
+            // them to the output rate (a 44.1 kHz file on a 48 kHz phone), so scale both the
+            // positions and the rate, or the clip plays the wrong part, too slow, or not at all.
             const auto& r = params_[channel].regions;
             const double n = data ? static_cast<double>(data->frames.size()) : 0.0;
-            lo = std::min(static_cast<double>(r[static_cast<size_t>(region * 3)].load()), n);
-            hi = std::min(static_cast<double>(r[static_cast<size_t>(region * 3 + 1)].load()), n);
+            const double scale = (data && data->sourceRate > 0.0f)
+                ? static_cast<double>(data->sampleRate) / static_cast<double>(data->sourceRate) : 1.0;
+            lo = std::min(static_cast<double>(r[static_cast<size_t>(region * 3)].load()) * scale, n);
+            hi = std::min(static_cast<double>(r[static_cast<size_t>(region * 3 + 1)].load()) * scale, n);
             const double regionRate = r[static_cast<size_t>(region * 3 + 2)].load();
-            if (regionRate > 0.0) step *= regionRate / rate;
+            if (regionRate > 0.0) step *= regionRate * scale / rate;
             if (hi - lo < 4.0) {
                 target->active = false;
                 return nullptr;
