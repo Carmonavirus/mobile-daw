@@ -36,7 +36,11 @@ FetchContent_Declare(libdatachannel
     GIT_SHALLOW TRUE
     GIT_SUBMODULES deps/libjuice deps/usrsctp deps/plog deps/json
     EXCLUDE_FROM_ALL)
+# Its shared "datachannel" target is never built (we link datachannel-static), but its MSVC
+# install rule asks for that target's .pdb, which only exists when it really is a shared library.
+set(BUILD_SHARED_LIBS ON)
 FetchContent_MakeAvailable(libdatachannel)
+set(BUILD_SHARED_LIBS OFF)
 
 # JSON for the pairing server's messages and our own.
 if(NOT TARGET nlohmann_json::nlohmann_json)
