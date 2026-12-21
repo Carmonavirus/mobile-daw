@@ -49,6 +49,7 @@ import com.mobiledaw.ui.TextAction
 import com.mobiledaw.ui.inkSliderColors
 import kotlin.math.roundToInt
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -956,9 +957,11 @@ private fun PlaylistToolBar(vm: DawViewModel) {
 }
 
 /**
- * Shows the loop region's bars once one is selected (drag along the bar numbers). Tap it for a
- * small panel where the first and last bar can be typed in, or looping stopped.
+ * Shows the loop region's bars once one is selected (drag along the bar numbers with a finger).
+ * Tap it to stop looping, or for a hint on dragging when there's no loop yet. Hold it for a small
+ * panel where the first and last bar can be typed in.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun LoopChip(vm: DawViewModel) {
     val region = vm.loopRegion
@@ -969,12 +972,22 @@ private fun LoopChip(vm: DawViewModel) {
         if (first == last) "Bar $first ×" else "$first–$last ×"
     }
     var open by remember { mutableStateOf(false) }
+    var hint by remember { mutableStateOf(false) }
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     Box {
         Column(
             Modifier
                 .clip(RoundedCornerShape(12.dp))
                 .background(if (on) DawColors.AccentSoft else DawColors.Chip)
-                .clickable { open = true }
+                .combinedClickable(
+                    onClick = { if (region != null) vm.clearLoopRegion() else hint = true },
+                    onLongClick = {
+                        haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                        open = true
+                    },
+                    onClickLabel = if (region != null) "Stop looping" else "How to loop",
+                    onLongClickLabel = "Type loop bars",
+                )
                 .padding(horizontal = 10.dp, vertical = 5.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -984,6 +997,14 @@ private fun LoopChip(vm: DawViewModel) {
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             LoopBarsPanel(vm, onClose = { open = false })
+        }
+        DropdownMenu(expanded = hint, onDismissRequest = { hint = false }) {
+            Text(
+                "Drag along the bar numbers with your finger to pick the bars to loop. Tap here again to stop looping. Hold here to type the start and end bar.",
+                fontSize = 13.sp,
+                color = DawColors.Ink,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp).widthIn(max = 260.dp),
+            )
         }
     }
 }
@@ -1033,7 +1054,7 @@ private fun LoopBarsPanel(vm: DawViewModel, onClose: () -> Unit) {
         }
         Spacer(Modifier.height(6.dp))
         Text(
-            "Both bars are included. You can also drag along the bar numbers to pick them.",
+            "Both bars are included. Tapping Loop stops looping; drag along the bar numbers to pick bars with a finger.",
             fontSize = 12.sp,
             color = DawColors.Muted,
         )

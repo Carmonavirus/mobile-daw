@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.33", "2026-12-21T00:10:00Z",
+            listOf(
+                "Playlist Loop button: a single tap works like before again (pick the loop by dragging along the bar numbers, tap to stop looping). Hold the Loop button to type the start and end bar.",
+            ),
+        ),
+        Release(
             "0.12.32", "2026-12-21T00:10:00Z",
             listOf(
                 "Channel rack: new \"Clone channel\" in a channel's ⋯ menu. It makes a copy right below it with the same sound and every setting (volume, pan, pitch, envelope, effects, mixer track) plus its steps in the pattern you're on, named \"Kick 2\" and so on. Change the copy's sound or steps without touching the original. Undo takes it away again.",
