@@ -26,6 +26,13 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.34", "2026-12-21T00:20:00Z",
+            listOf(
+                "Audio clip window scrolls again, so Mute, Clone, Delete, Make unique and Chop are back at the bottom (the Mixer track row had pushed them off screen).",
+                "Mixer track row is just the name and the track picker now, without the explanation text.",
+            ),
+        ),
+        Release(
             "0.12.33", "2026-12-21T00:10:00Z",
             listOf(
                 "Playlist Loop button: a single tap works like before again (pick the loop by dragging along the bar numbers, tap to stop looping). Hold the Loop button to type the start and end bar.",
