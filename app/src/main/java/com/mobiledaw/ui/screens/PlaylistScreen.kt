@@ -24,6 +24,8 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.positionChange
 import com.mobiledaw.model.MAX_PLAYLIST_ROWS
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.window.Dialog
 import androidx.compose.foundation.text.KeyboardActions
@@ -991,7 +993,8 @@ private fun LoopChip(vm: DawViewModel) {
     var open by remember { mutableStateOf(false) }
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     Box {
-        Column(
+        // Icon only, like the other tools; "Drag bars" or the loop's bars sit beside the icon when set.
+        Row(
             Modifier
                 .clip(RoundedCornerShape(12.dp))
                 .background(if (on) DawColors.AccentSoft else DawColors.Chip)
@@ -1015,12 +1018,15 @@ private fun LoopChip(vm: DawViewModel) {
                     },
                     onLongClickLabel = "Type loop bars",
                 )
-                .padding(horizontal = 10.dp, vertical = 5.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .semantics { contentDescription = label }
+                .padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             val tint = DawColors.Ink
             Canvas(Modifier.size(18.dp)) { drawLoop(if (on) DawColors.Accent else tint) }
-            Text(label, fontSize = 10.sp, color = tint, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
+            if (region != null || picking) {
+                Text(label, fontSize = 11.sp, color = tint, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, modifier = Modifier.padding(start = 6.dp))
+            }
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             LoopBarsPanel(vm, onClose = { open = false })
@@ -1110,17 +1116,19 @@ internal fun ToolButton(
     onClick: () -> Unit,
     icon: androidx.compose.ui.graphics.drawscope.DrawScope.(Color) -> Unit,
 ) {
+    // Icon only (no title under it) so the windows above get more height; the name stays for
+    // screen readers.
     val tint = if (selected) DawColors.OnNote else DawColors.Ink
-    Column(
+    Box(
         Modifier
             .clip(RoundedCornerShape(12.dp))
             .background(if (selected) DawColors.Note else DawColors.Chip)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 5.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .clickable(onClickLabel = label, onClick = onClick)
+            .semantics { contentDescription = label }
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.size(18.dp)) { this.icon(tint) }
-        Text(label, fontSize = 10.sp, color = tint, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
     }
 }
 

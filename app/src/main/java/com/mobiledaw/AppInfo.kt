@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.37", "2026-12-21T01:00:00Z",
+            listOf(
+                "Tool buttons (Pencil, Cut, Mute, Loop) in the playlist and piano roll are icons only now, without the names under them, so the windows above get a bit more height. Once a loop is set, its bars show beside the Loop icon.",
+            ),
+        ),
+        Release(
             "0.12.36", "2026-12-21T00:50:00Z",
             listOf(
                 "See notes: the Play bar with the time and Copy notes no longer hides under the phone's navigation bar. Settings, the sound browser and effect windows also stop above it now.",
