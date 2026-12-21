@@ -491,6 +491,8 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
      * set, song playback starts at its start and jumps back there at its end, FL-style.
      */
     var loopRegion by mutableStateOf<IntRange?>(null)
+    /** Loop button tapped: the next drag along the playlist's bar numbers picks the loop bars. */
+    var loopPicking by mutableStateOf(false)
         private set
 
     var levels by mutableStateOf(FloatArray(NativeEngine.MAX_CHANNELS + 1))
@@ -914,6 +916,7 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
     fun clearLoopRegion() {
         if (loopRegion == null) return
         loopRegion = null
+        loopPicking = false
         syncLoopRange()
     }
 
@@ -3651,6 +3654,7 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         applyPlaying(false)
         playFromTick = 0
         loopRegion = null
+        loopPicking = false
         project = loaded
         selectedPatternId = loaded.patterns.first().id
         selectedChannelId = loaded.channels.firstOrNull()?.id ?: 0L
@@ -3686,6 +3690,7 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         applyPlaying(false)
         playFromTick = 0
         loopRegion = null
+        loopPicking = false
         val p = DemoProject.empty(store.uniqueName("New project"))
         project = p
         selectedPatternId = p.patterns.first().id

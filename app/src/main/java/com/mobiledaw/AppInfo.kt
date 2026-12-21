@@ -26,6 +26,13 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.34", "2026-12-21T00:40:00Z",
+            listOf(
+                "Playlist bar numbers: tapping or sliding your finger along them now just moves the playhead there. It no longer sets a loop by accident.",
+                "To loop with your finger, tap Loop first (it says \"Drag bars\"), then drag along the bar numbers. Tap Loop again to cancel or to stop looping. Hold Loop to type the start and end bar.",
+            ),
+        ),
+        Release(
             "0.12.33", "2026-12-21T00:10:00Z",
             listOf(
                 "Playlist Loop button: a single tap works like before again (pick the loop by dragging along the bar numbers, tap to stop looping). Hold the Loop button to type the start and end bar.",
