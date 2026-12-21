@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.34", "2026-12-21T00:35:00Z",
+            listOf(
+                "Tool buttons (Pencil, Cut, Mute, Loop) in the playlist and piano roll are icons only now, without the names under them, so the windows above get a bit more height. Once a loop is set, its bars show beside the Loop icon.",
+            ),
+        ),
+        Release(
             "0.12.33", "2026-12-21T00:10:00Z",
             listOf(
                 "Playlist Loop button: a single tap works like before again (pick the loop by dragging along the bar numbers, tap to stop looping). Hold the Loop button to type the start and end bar.",
