@@ -39,7 +39,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.mobiledaw.AppInfo
 import com.mobiledaw.DawViewModel
 import com.mobiledaw.ui.theme.DawColors
@@ -55,7 +54,7 @@ fun SettingsScreen(vm: DawViewModel, onOpenProjects: () -> Unit, onDismiss: () -
     fun pick(c: ThemeChoice) = ThemeStore.save(context, c)
 
     var libraryOpen by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = onDismiss, properties = fullScreenDialogProperties()) {
         // Opened from Sounds → Sound library; a dialog inside this one, so it shows on top.
         if (libraryOpen) SoundLibraryScreen(vm) { libraryOpen = false }
         Column(

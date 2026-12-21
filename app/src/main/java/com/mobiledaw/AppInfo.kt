@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.34", "2026-12-21T00:40:00Z",
+            listOf(
+                "See notes: the Play bar with the time and Copy notes no longer hides under the phone's navigation bar. Settings, the sound browser and effect windows also stop above it now.",
+            ),
+        ),
+        Release(
             "0.12.33", "2026-12-21T00:10:00Z",
             listOf(
                 "Playlist Loop button: a single tap works like before again (pick the loop by dragging along the bar numbers, tap to stop looping). Hold the Loop button to type the start and end bar.",

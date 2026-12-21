@@ -50,7 +50,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.mobiledaw.DawViewModel
 import com.mobiledaw.model.FoundNote
 import com.mobiledaw.model.NoteAnalysis
@@ -124,7 +123,7 @@ fun NoteViewer(vm: DawViewModel, source: NoteSource, onDismiss: () -> Unit) {
         vm.stopNotePlayback()
         onDismiss()
     }
-    Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = close, properties = fullScreenDialogProperties()) {
         Column(
             Modifier
                 .fillMaxSize()
