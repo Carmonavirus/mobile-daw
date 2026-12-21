@@ -26,9 +26,15 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
-            "0.12.37", "2026-12-21T01:00:00Z",
+            "0.12.38", "2026-12-21T01:15:00Z",
             listOf(
                 "Fixed: in a song with lots of audio clips, the newest ones (like chops cut from a sample and placed on the playlist) stayed silent while the rest played. Every sound only had room for 32 rack channels and audio clips together, and clips past that were skipped without a word. Clips now share that room: pieces and copies of the same sound play from one place, and small separate files (pieces made unique) are packed together, so a song can have hundreds of clips and every one plays.",
+            ),
+        ),
+        Release(
+            "0.12.37", "2026-12-21T01:00:00Z",
+            listOf(
+                "Tool buttons (Pencil, Cut, Mute, Loop) in the playlist and piano roll are icons only now, without the names under them, so the windows above get a bit more height. Once a loop is set, its bars show beside the Loop icon.",
             ),
         ),
         Release(
