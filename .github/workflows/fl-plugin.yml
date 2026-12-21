@@ -1,0 +1,149 @@
+name: FL Studio plugin
+
+# Mobile DAW Link (fl-plugin/): tests the link against the phone's own transfer code, builds the
+# Windows installer and the Mac package, and keeps them on the "fl-plugin-build" release.
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      plugin: ${{ steps.diff.outputs.plugin }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: bash .github/scripts/changed-areas.sh
+
+  # The C++ link (WebRTC + PeerJS pairing) against qr-transfer.js in Chromium, then the real plugin
+  # (its Standalone build under Xvfb) receiving and unpacking a package.
+  plugin-test:
+    needs: changes
+    if: needs.changes.outputs.plugin == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Linux build tools for JUCE
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libasound2-dev libxrandr-dev libxinerama-dev libxcursor-dev \
+            libxcomposite-dev libfontconfig1-dev libfreetype-dev libgl1-mesa-dev xvfb
+      - name: Build the command line receiver and the Standalone plugin
+        run: |
+          cmake -S fl-plugin -B fl-plugin/build -DCMAKE_BUILD_TYPE=Release
+          cmake --build fl-plugin/build -j4 --target mdl-receive MobileDawLink_Standalone
+      - name: Test tools
+        working-directory: fl-plugin/tests
+        run: |
+          npm install --no-save --no-package-lock playwright@1.63.0 peer@1.0.2
+          npx playwright install --with-deps chromium
+      - name: Link test (phone's transfer code -> C++ receiver)
+        run: node fl-plugin/tests/link-test.mjs fl-plugin/build/mdl-receive
+      - name: Plugin test (package arrives in the plugin and unpacks)
+        run: node fl-plugin/tests/plugin-test.mjs "fl-plugin/build/MobileDawLink_artefacts/Release/Standalone/Mobile DAW Link"
+      - name: The real pairing server over verified TLS (0.peerjs.com, the plugin's CA bundle)
+        # The free server is someone else's: a hiccup there shouldn't fail the build, but shows up here.
+        continue-on-error: true
+        run: timeout 90 fl-plugin/build/mdl-receive /tmp/unused.zip --ca fl-plugin/resources/cacert.pem --until-code
+
+  windows:
+    needs: changes
+    if: needs.changes.outputs.plugin == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build VST3 + Standalone
+        shell: bash
+        run: |
+          cmake -S fl-plugin -B fl-plugin/build -A x64 -DMDL_CLI=OFF
+          cmake --build fl-plugin/build --config Release --parallel --target MobileDawLink_VST3 MobileDawLink_Standalone
+      - name: Installer (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          $version = (Get-Content fl-plugin/VERSION -First 1).Trim()
+          & $iscc "/DVersion=$version" "/DBuildDir=$PWD\fl-plugin\build" fl-plugin\installer\windows.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Move-Item fl-plugin\installer\Mobile-DAW-Link-Setup-Windows.exe .
+          # The plain VST3 too, for people who copy plugins by hand.
+          Compress-Archive -Path "fl-plugin\build\MobileDawLink_artefacts\Release\VST3\Mobile DAW Link.vst3" -DestinationPath Mobile-DAW-Link-VST3-Windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fl-plugin-windows
+          path: |
+            Mobile-DAW-Link-Setup-Windows.exe
+            Mobile-DAW-Link-VST3-Windows.zip
+
+  mac:
+    needs: changes
+    if: needs.changes.outputs.plugin == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build VST3 + AU + Standalone (Apple silicon and Intel)
+        run: |
+          cmake -S fl-plugin -B fl-plugin/build -DCMAKE_BUILD_TYPE=Release -DMDL_CLI=OFF \
+            -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+          cmake --build fl-plugin/build -j4 --target MobileDawLink_VST3 MobileDawLink_AU MobileDawLink_Standalone
+      - name: Package (.pkg that installs into /Library/Audio/Plug-Ins)
+        run: |
+          set -e
+          version=$(head -1 fl-plugin/VERSION)
+          out=fl-plugin/build/MobileDawLink_artefacts/Release
+          # Not notarized: sign ad hoc so Apple silicon will load it.
+          for b in "$out/VST3/Mobile DAW Link.vst3" "$out/AU/Mobile DAW Link.component" "$out/Standalone/Mobile DAW Link.app"; do
+            codesign --force --deep --sign - "$b"
+          done
+          mkdir -p pkg/vst3 pkg/au pkg/app
+          cp -R "$out/VST3/Mobile DAW Link.vst3" pkg/vst3/
+          cp -R "$out/AU/Mobile DAW Link.component" pkg/au/
+          cp -R "$out/Standalone/Mobile DAW Link.app" pkg/app/
+          pkgbuild --root pkg/vst3 --identifier com.mobiledaw.link.vst3 --version "$version" --install-location "/Library/Audio/Plug-Ins/VST3" vst3.pkg
+          pkgbuild --root pkg/au --identifier com.mobiledaw.link.au --version "$version" --install-location "/Library/Audio/Plug-Ins/Components" au.pkg
+          pkgbuild --root pkg/app --identifier com.mobiledaw.link.app --version "$version" --install-location "/Applications" app.pkg
+          productbuild --package vst3.pkg --package au.pkg --package app.pkg Mobile-DAW-Link-Mac.pkg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fl-plugin-mac
+          path: Mobile-DAW-Link-Mac.pkg
+
+  # One always-current set of installers on the "fl-plugin-build" release (the phone app links there).
+  publish:
+    needs: [plugin-test, windows, mac]
+    runs-on: ubuntu-latest
+    concurrency: publish-fl-plugin
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: fl-plugin-*
+          merge-multiple: true
+      - name: Publish to the fl-plugin-build release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -x
+          tag=fl-plugin-build
+          files="Mobile-DAW-Link-Setup-Windows.exe Mobile-DAW-Link-VST3-Windows.zip Mobile-DAW-Link-Mac.pkg"
+          notes=$(printf '%s\n' \
+            "Mobile DAW Link: the FL Studio plugin that receives songs from Mobile DAW on your phone." \
+            "" \
+            "Windows: run Mobile-DAW-Link-Setup-Windows.exe. Mac: open Mobile-DAW-Link-Mac.pkg (right-click > Open the first time)." \
+            "Then in FL Studio: Options > Manage plugins > Find installed plugins, add Mobile DAW Link to the Channel rack and open it." \
+            "On the phone: Projects > Transfer by QR > This phone > FL Studio, and scan the code." \
+            "" \
+            "Built from ${GITHUB_REF_NAME} at ${GITHUB_SHA::7}. Updated automatically.")
+          if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" $files --clobber -R "$GITHUB_REPOSITORY"
+            gh release edit "$tag" --notes "$notes" -R "$GITHUB_REPOSITORY"
+          else
+            gh release create "$tag" $files --target "$GITHUB_SHA" --title "FL Studio plugin (Mobile DAW Link)" \
+              --latest=false --notes "$notes" -R "$GITHUB_REPOSITORY"
+          fi

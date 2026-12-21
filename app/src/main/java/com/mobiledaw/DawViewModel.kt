@@ -3979,6 +3979,70 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** "This phone → FL Studio": scans the Mobile DAW Link plugin's code, then sends the open song. */
+    fun qrToFl(activity: android.content.Context) {
+        saveNow()
+        ++qrSession
+        qrScanThen(activity, "fl") { }
+    }
+
+    /**
+     * Sends the open song to the Mobile DAW Link plugin in FL Studio ([code] from its window):
+     * renders the stems (same bounce as Export), writes the MIDI, packs it with the channels'
+     * samples (export/FlPackage.kt) and sends that over the same link as a project.
+     */
+    private fun qrSendToFl(code: String) {
+        if (exporting) {
+            qr = QrState.Done("Busy exporting", "Wait for the export to finish, then scan the code in FL Studio again.", false)
+            return
+        }
+        saveNow()
+        if (takeState != TakeState.IDLE) stopTake()
+        applyPlaying(false)
+        val p = project
+        val session = ++qrSession
+        val ctx = getApplication<Application>()
+        exporting = true
+        exportBusy = true
+        qr = QrState.Working("Getting \"${p.name}\" ready for FL Studio", "Rendering the stems…", 0f)
+        viewModelScope.launch {
+            val built = try {
+                if (stretchPending.isNotEmpty()) awaitStretches()
+                withContext(Dispatchers.Default) {
+                    com.mobiledaw.export.FlPackage.build(
+                        p, ctx.filesDir, qrDir().apply { deleteRecursively(); mkdirs() },
+                        NativeEngine.MAX_CHANNELS, com.mobiledaw.AppInfo.version,
+                        progress = { f, label ->
+                            mainHandler.post {
+                                if (session == qrSession && qr is QrState.Working) {
+                                    qr = QrState.Working("Getting \"${p.name}\" ready for FL Studio", label, f)
+                                }
+                            }
+                        },
+                        cancelled = { session != qrSession },
+                    )
+                }
+            } catch (e: com.mobiledaw.export.ExportCancelled) {
+                null
+            } catch (e: Exception) {
+                if (session == qrSession) {
+                    qr = QrState.Done("Couldn't get it ready", "Rendering \"${p.name}\" failed: ${e.message ?: e.javaClass.simpleName}.", false)
+                }
+                null
+            } finally {
+                exporting = false
+                exportBusy = false
+                if (visible) NativeEngine.start()
+                syncEngine()
+            }
+            if (built == null || session != qrSession) return@launch
+            qrRole = "send"
+            qrProject = p.name
+            qrLinkIo().start(code, "send", built.file, p.name, built.stems, qrIncoming())
+            qr = QrState.Working("Connecting", "Linking up with FL Studio…")
+        }
+    }
+
     /** Receives a project: scans the sender's code (phone) or shows a code (web). */
     fun qrReceive(activity: android.content.Context) {
         val show = (qr as? QrState.Menu)?.showCode == true || !qrCanScan
@@ -4007,7 +4071,17 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
                         )
                         else -> {
                             val (code, theirRole) = link
-                            if (theirRole == role) {
+                            if (theirRole == "fl") {
+                                // The FL Studio plugin only ever receives: send it the open song.
+                                qrSendToFl(code)
+                            } else if (role == "fl") {
+                                qr = QrState.Done(
+                                    "That's not the FL Studio plugin",
+                                    "That code is from Mobile DAW on another device. In FL Studio, add Mobile DAW Link " +
+                                        "to the Channel rack, open it and scan the code in its window.",
+                                    false,
+                                )
+                            } else if (theirRole == role) {
                                 qr = QrState.Done(
                                     "Both devices want to ${if (role == "send") "send" else "receive"}",
                                     if (role == "send") "The other device is set to send too. To get its project, choose \"Computer → this phone\" here and scan again. To send yours, choose \"Phone → this computer\" over there."
@@ -4035,7 +4109,10 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         val (code, theirRole) = com.mobiledaw.transfer.parseQrLink(text) ?: return
         saveNow()
         qrStop()
-        if (theirRole == "send") {
+        if (theirRole == "fl") {
+            qr = QrState.Menu()
+            qrSendToFl(code)
+        } else if (theirRole == "send") {
             qr = QrState.Menu()
             qrRole = "receive"
             qrProject = null

@@ -75,6 +75,8 @@ class QrCodeTest {
     fun linksRoundTrip() {
         assertEquals("abc234xyz789" to "receive", parseQrLink(qrLink("abc234xyz789", "receive")))
         assertEquals("abc234xyz789" to "send", parseQrLink(" mobiledaw://qr/abc234xyz789/send\n"))
+        // The FL Studio plugin's code (fl-plugin/src/link/QrReceiver.h, QrReceiver::link).
+        assertEquals("4qckvi6e64tf" to "fl", parseQrLink("mobiledaw://qr/4qckvi6e64tf/fl"))
         assertNull(parseQrLink("https://example.com/"))
         assertNull(parseQrLink("mobiledaw://qr/abc234xyz789/steal"))
         assertNull(parseQrLink("mobiledaw://qr/../../send"))

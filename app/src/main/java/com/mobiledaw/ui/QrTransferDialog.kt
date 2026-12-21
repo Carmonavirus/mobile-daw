@@ -26,6 +26,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -68,6 +69,23 @@ fun QrTransferDialog(vm: DawViewModel) {
                     "${there.replaceFirstChar { it.uppercase() }} → $here",
                     "Get a project from your $there onto this ${if (canScan) "phone" else "computer"}.",
                 ) { vm.qrReceive(activity) }
+                if (canScan) {
+                    Spacer(Modifier.height(8.dp))
+                    DirectionChoice(
+                        "This phone → FL Studio",
+                        "Send the open song's stems, MIDI and sounds to the Mobile DAW Link plugin in FL Studio. Scan the code in its window.",
+                    ) { vm.qrToFl(activity) }
+                    val uri = LocalUriHandler.current
+                    Text(
+                        "Get the FL Studio plugin (Windows / Mac)",
+                        fontSize = 13.sp,
+                        color = DawColors.Ink,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                            .clickable { runCatching { uri.openUri(FL_PLUGIN_PAGE) } }
+                            .padding(vertical = 6.dp, horizontal = 4.dp),
+                    )
+                }
                 Spacer(Modifier.height(12.dp))
                 Text(
                     if (scanning) "You'll scan the QR code the $there shows (on it: Projects → Transfer by QR, choose the same way round)."
@@ -164,6 +182,9 @@ fun QrTransferDialog(vm: DawViewModel) {
     // The connection lives in the dialog while it's open (a hidden WebView on the phone).
     vm.QrEngine()
 }
+
+/** Where the Mobile DAW Link plugin's installers are (built by .github/workflows/fl-plugin.yml). */
+const val FL_PLUGIN_PAGE = "https://github.com/Carmonavirus/mobile-daw/releases/tag/fl-plugin-build"
 
 /** One way round, as a big tappable card: "This phone → computer". */
 @Composable

@@ -2,13 +2,13 @@
 # Decides which builds a push needs, so web-only changes skip the APK jobs and
 # Android-only changes skip the web build. Skipped jobs count as passed for the
 # required checks on claude/sample-import, so nothing waits on work it doesn't need.
-# Writes apk=true|false and web=true|false to $GITHUB_OUTPUT.
+# Writes apk=true|false, web=true|false and plugin=true|false (the FL Studio plugin) to $GITHUB_OUTPUT.
 set -euo pipefail
 install_branch=claude/sample-import
 
 run_all() {
   echo "Running everything: $1"
-  { echo apk=true; echo web=true; } >> "$GITHUB_OUTPUT"
+  { echo apk=true; echo web=true; echo plugin=true; } >> "$GITHUB_OUTPUT"
   exit 0
 }
 
@@ -31,11 +31,16 @@ files=$(git diff --name-only "$base" HEAD)
 
 apk=false
 web=false
+plugin=false
 while IFS= read -r f; do
   case "$f" in
     # Shared between the APK and the web app.
+    # The phone's transfer script is what the FL Studio plugin's link test talks to.
+    app/src/main/assets/qr/*) apk=true; web=true; plugin=true ;;
     app/src/main/cpp/*|app/src/main/assets/*|app/src/main/java/*) apk=true; web=true ;;
-    .github/scripts/changed-areas.sh) apk=true; web=true ;;
+    .github/scripts/changed-areas.sh) apk=true; web=true; plugin=true ;;
+    # The FL Studio plugin (Mobile DAW Link) only.
+    fl-plugin/*|.github/workflows/fl-plugin.yml) plugin=true ;;
     # Web only.
     web/*|.github/workflows/web.yml) web=true ;;
     # Everything else (Gradle files, Android resources, CI, ...) needs the APK checks.
@@ -44,5 +49,5 @@ while IFS= read -r f; do
 done <<< "$files"
 
 echo "Changed files:"; echo "$files" | sed 's/^/  /'
-echo "apk=$apk web=$web"
-{ echo "apk=$apk"; echo "web=$web"; } >> "$GITHUB_OUTPUT"
+echo "apk=$apk web=$web plugin=$plugin"
+{ echo "apk=$apk"; echo "web=$web"; echo "plugin=$plugin"; } >> "$GITHUB_OUTPUT"
