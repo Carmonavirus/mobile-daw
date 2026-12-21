@@ -1171,6 +1171,22 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         if (instrument == Instrument.WAVETABLE) openSynth(id)
     }
 
+    /**
+     * Clones a channel (same sound and settings) right below it, with its steps/notes in the
+     * selected pattern. Can be undone from the Undo bar.
+     */
+    fun cloneChannel(id: Long) {
+        if (rackFull()) return
+        val before = project
+        val (updated, newId) = com.mobiledaw.model.cloneChannel(before, id, selectedPatternId) ?: return
+        update { updated }
+        selectedChannelId = newId
+        val name = updated.channels.first { it.id == newId }.name
+        announceAdded(name)
+        undoSnapshot = before
+        undoLabel = "Cloned to $name"
+    }
+
     fun deleteChannel(id: Long) {
         val before = project
         val name = before.channels.firstOrNull { it.id == id }?.name ?: "channel"
