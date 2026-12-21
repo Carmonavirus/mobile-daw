@@ -45,7 +45,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.mobiledaw.DawViewModel
 import com.mobiledaw.model.Instrument
 import com.mobiledaw.model.KitLibrary
@@ -284,7 +283,7 @@ internal fun FullScreen(onDismiss: () -> Unit, content: @Composable androidx.com
     // here and pad whatever the dialog itself doesn't, keeping bottom bars clear of the gesture bar.
     val density = LocalDensity.current
     val outerNav = WindowInsets.navigationBars.getBottom(density)
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = onDismiss, properties = fullScreenDialogProperties()) {
         val innerNav = WindowInsets.navigationBars.getBottom(density)
         Column(
             Modifier
