@@ -47,12 +47,14 @@ fun QrTransferDialog(vm: DawViewModel) {
     val activity = LocalContext.current
     val canScan = vm.qrCanScan
     when (state) {
-        is QrState.Menu -> DawDialog(vm::closeQr, if (state.picking) "Send which project?" else "Transfer by QR") {
+        is QrState.Menu -> DawDialog(vm::closeQr, if (state.fl) "Send to FL Studio" else if (state.picking) "Send which project?" else "Transfer by QR") {
             val scanning = canScan && !state.showCode
             // The phone app says phone/computer from the phone's side, the web app from the computer's.
             val here = if (canScan) "this phone" else "this computer"
             val there = if (canScan) "computer" else "phone"
-            if (!state.picking) {
+            if (state.fl) {
+                FlStudioPage(vm, state, activity)
+            } else if (!state.picking) {
                 Text(
                     "Which way? The whole project goes across: its sounds, mixer, master and effects. " +
                         "It opens as a new project, so nothing is overwritten.",
@@ -74,7 +76,7 @@ fun QrTransferDialog(vm: DawViewModel) {
                     DirectionChoice(
                         "This phone → FL Studio",
                         "Send the open song's stems, MIDI and sounds to the Mobile DAW Link plugin in FL Studio. Scan the code in its window.",
-                    ) { vm.qrToFl(activity) }
+                    ) { vm.qrToFl() }
                     val uri = LocalUriHandler.current
                     Text(
                         "Get the FL Studio plugin (Windows / Mac)",
@@ -185,6 +187,63 @@ fun QrTransferDialog(vm: DawViewModel) {
 
 /** Where the Mobile DAW Link plugin's installers are (built by .github/workflows/fl-plugin.yml). */
 const val FL_PLUGIN_PAGE = "https://github.com/Carmonavirus/mobile-daw/releases/tag/fl-plugin-build"
+
+/**
+ * "This phone → FL Studio": what goes across, the Drums choice, then scan the Mobile DAW Link
+ * plugin's code (or Send, when its code was scanned already).
+ */
+@Composable
+private fun FlStudioPage(vm: DawViewModel, state: QrState.Menu, activity: android.content.Context) {
+    Text(
+        "The open song (\"${vm.project.name}\") goes to the Mobile DAW Link plugin: every channel as a stem from bar 1, " +
+            "MIDI for the song, each channel and each pattern, and your samples. Audio clips on the playlist always come as audio.",
+        fontSize = 14.sp,
+        color = DawColors.InkSoft,
+    )
+    Spacer(Modifier.height(14.dp))
+    Text("Drums", fontSize = 15.sp, color = DawColors.Ink, fontWeight = FontWeight.SemiBold)
+    Spacer(Modifier.height(6.dp))
+    FlOption(
+        "Sounds and MIDI",
+        "Each drum channel as an audio stem, plus its MIDI notes.",
+        selected = vm.flDrumAudio,
+    ) { vm.setFlDrumAudio(true) }
+    Spacer(Modifier.height(6.dp))
+    FlOption(
+        "MIDI notes only",
+        "No drum stems: just their notes (and their samples), to play with your own drums in FL.",
+        selected = !vm.flDrumAudio,
+    ) { vm.setFlDrumAudio(false) }
+    Spacer(Modifier.height(14.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        TextAction(if (state.forCode != null) "Send to FL Studio" else "Scan FL Studio's code", strong = true) { vm.qrFlGo(activity) }
+        if (state.forCode == null) TextAction("Back") { vm.openQr() }
+        TextAction("Cancel") { vm.closeQr() }
+    }
+}
+
+/** One choice of the FL Studio page, a card with a dot that shows which one is picked. */
+@Composable
+private fun FlOption(title: String, detail: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (selected) DawColors.Chip else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(14.dp).clip(CircleShape).background(if (selected) DawColors.Ink else DawColors.Line),
+        )
+        Spacer(Modifier.size(12.dp))
+        androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 15.sp, color = DawColors.Ink, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+            Text(detail, fontSize = 12.sp, color = DawColors.InkSoft)
+        }
+    }
+}
 
 /** One way round, as a big tappable card: "This phone → computer". */
 @Composable

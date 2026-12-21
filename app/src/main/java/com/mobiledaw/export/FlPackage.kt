@@ -1,6 +1,8 @@
 package com.mobiledaw.export
 
+import com.mobiledaw.model.Channel
 import com.mobiledaw.model.NOTE_NAMES
+import com.mobiledaw.model.isChopped
 import com.mobiledaw.model.Project
 import com.mobiledaw.model.SequenceCompiler
 import com.mobiledaw.model.TICKS_PER_BAR
@@ -32,8 +34,18 @@ object FlPackage {
     class Built(val file: File, val stems: Int)
 
     /**
+     * A drum channel for "Drums: MIDI notes only": the built-in Kick/Snare/Hi-hat/Clap and sampler
+     * channels, except chopped samples (their chops are audio, not drum hits).
+     */
+    fun isDrum(c: Channel): Boolean = c.instrument.isDrum && !c.isChopped
+
+    /**
      * Renders [project] (loaded in the engine) into [workDir] and packs it. [progress] gets 0..1 and
-     * what is happening; throws [ExportCancelled] once [cancelled] says so.
+     * what is happening; throws [ExportCancelled] once [cancelled] says so. [workDir] must belong
+     * to this build alone: it is emptied first.
+     *
+     * [drumAudio] false: drum channels come as MIDI (and their samples) only, no stems. Audio clips
+     * on the playlist and every other channel are always rendered.
      */
     suspend fun build(
         project: Project,
@@ -41,15 +53,18 @@ object FlPackage {
         workDir: File,
         maxSlots: Int,
         appVersion: String,
+        drumAudio: Boolean,
         progress: (Float, String) -> Unit,
         cancelled: () -> Boolean,
     ): Built {
         val compiled = SequenceCompiler.song(project)
-        val stems = Exporter.stemsFor(project, compiled, maxSlots)
+        val stems = Exporter.stemsFor(project, compiled, maxSlots) { drumAudio || !isDrum(it) }
         val base = Exporter.safeName(project.name)
-        val dir = File(workDir, "fl").apply { deleteRecursively(); mkdirs() }
+        workDir.deleteRecursively()
+        val dir = File(workDir, "render")
+        if (!dir.mkdirs()) throw java.io.IOException("Couldn't make a folder to render into (is the phone full?)")
         val options = ExportOptions(
-            wav = false, mp3 = false, stems = true, midi = true,
+            wav = false, mp3 = false, stems = stems.isNotEmpty(), midi = true,
             midiChannels = true, midiPatterns = true, song = true, wavBits = 24,
         )
         val files = Exporter(project, compiled, stems, options, dir, base, { f, label -> progress(f * 0.9f, label) }, cancelled).run()
@@ -86,6 +101,7 @@ object FlPackage {
                 "name" to JsonPrimitive(project.name),
                 "bpm" to JsonPrimitive(project.bpm),
                 "key" to JsonPrimitive(NOTE_NAMES[project.key.coerceIn(0, 11)] + if (project.minor) " minor" else " major"),
+                "drums" to JsonPrimitive(if (drumAudio) "audio" else "midi"),
                 "bars" to JsonPrimitive(maxOf(1, (compiled.loopTicks + TICKS_PER_BAR - 1) / TICKS_PER_BAR)),
                 "stems" to JsonArray(entries.filter { it.first.startsWith("Stems/") }.map { JsonPrimitive(it.first) }),
             ),

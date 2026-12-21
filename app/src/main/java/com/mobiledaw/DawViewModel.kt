@@ -3889,7 +3889,7 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
      */
     sealed interface QrState {
         /** Pick a project to send, or Receive. [forCode]: a scanned code waiting for a project. */
-        data class Menu(val showCode: Boolean = false, val forCode: String? = null, val picking: Boolean = false) : QrState
+        data class Menu(val showCode: Boolean = false, val forCode: String? = null, val picking: Boolean = false, val fl: Boolean = false) : QrState
         /** This device shows [code] and waits. [role] is what this device does: "send" or "receive". */
         data class Showing(val code: String, val role: String, val project: String?) : QrState {
             val link: String get() = com.mobiledaw.transfer.qrLink(code, role)
@@ -3980,11 +3980,39 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** "This phone → FL Studio": scans the Mobile DAW Link plugin's code, then sends the open song. */
-    fun qrToFl(activity: android.content.Context) {
-        saveNow()
-        ++qrSession
-        qrScanThen(activity, "fl") { }
+    fun qrToFl() {
+        val m = qr as? QrState.Menu ?: QrState.Menu()
+        qr = m.copy(fl = true, picking = false)
     }
+
+    /** "This phone → FL Studio" page: Send (a code was already scanned) or scan the plugin's code. */
+    fun qrFlGo(activity: android.content.Context) {
+        val code = (qr as? QrState.Menu)?.forCode
+        saveNow()
+        if (code != null) qrSendToFl(code)
+        else {
+            ++qrSession
+            qrScanThen(activity, "fl") { }
+        }
+    }
+
+    /**
+     * "Drums" on the FL Studio page: true sends drum channels as audio stems too, false as MIDI
+     * notes (plus their samples) only. Audio clips on the playlist are always sent as audio.
+     */
+    var flDrumAudio by mutableStateOf(prefs.getBoolean("fl_drum_audio", true))
+        private set
+
+    fun setFlDrumAudio(on: Boolean) {
+        flDrumAudio = on
+        prefs.edit().putBoolean("fl_drum_audio", on).apply()
+    }
+
+    /**
+     * Each FL Studio render gets its own folder, so nothing else (closing the QR window, another
+     * transfer) can empty it halfway: "open failed: ENOENT" on a stem, marc 2026-12-21.
+     */
+    private fun flWorkRoot() = java.io.File(getApplication<Application>().cacheDir, "fl-link")
 
     /**
      * Sends the open song to the Mobile DAW Link plugin in FL Studio ([code] from its window):
@@ -4002,6 +4030,7 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         val p = project
         val session = ++qrSession
         val ctx = getApplication<Application>()
+        val drumAudio = flDrumAudio
         exporting = true
         exportBusy = true
         qr = QrState.Working("Getting \"${p.name}\" ready for FL Studio", "Rendering the stems…", 0f)
@@ -4009,9 +4038,11 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
             val built = try {
                 if (stretchPending.isNotEmpty()) awaitStretches()
                 withContext(Dispatchers.Default) {
+                    // Earlier renders' folders (nothing else renders while exporting is set).
+                    flWorkRoot().listFiles()?.forEach { runCatching { it.deleteRecursively() } }
                     com.mobiledaw.export.FlPackage.build(
-                        p, ctx.filesDir, qrDir().apply { deleteRecursively(); mkdirs() },
-                        NativeEngine.MAX_CHANNELS, com.mobiledaw.AppInfo.version,
+                        p, ctx.filesDir, java.io.File(flWorkRoot(), "send-$session"),
+                        NativeEngine.MAX_CHANNELS, com.mobiledaw.AppInfo.version, drumAudio,
                         progress = { f, label ->
                             mainHandler.post {
                                 if (session == qrSession && qr is QrState.Working) {
@@ -4072,8 +4103,10 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
                         else -> {
                             val (code, theirRole) = link
                             if (theirRole == "fl") {
-                                // The FL Studio plugin only ever receives: send it the open song.
-                                qrSendToFl(code)
+                                // The FL Studio plugin only ever receives: send it the open song,
+                                // straight away when "This phone → FL Studio" was picked (its
+                                // options were just shown), else after showing them.
+                                if (role == "fl") qrSendToFl(code) else qr = QrState.Menu(forCode = code, fl = true)
                             } else if (role == "fl") {
                                 qr = QrState.Done(
                                     "That's not the FL Studio plugin",
@@ -4110,8 +4143,7 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         saveNow()
         qrStop()
         if (theirRole == "fl") {
-            qr = QrState.Menu()
-            qrSendToFl(code)
+            qr = QrState.Menu(forCode = code, fl = true)
         } else if (theirRole == "send") {
             qr = QrState.Menu()
             qrRole = "receive"

@@ -208,12 +208,18 @@ class Exporter(
          * The stems of a compiled sequence: one per rack channel that plays something, and one per
          * mixer track for the playlist's audio clips (recordings and imported audio).
          */
-        fun stemsFor(project: Project, compiled: SequenceCompiler.Compiled, maxSlots: Int): List<Stem> {
+        fun stemsFor(
+            project: Project,
+            compiled: SequenceCompiler.Compiled,
+            maxSlots: Int,
+            /** Which rack channels get a stem (audio clips always do). */
+            channelStem: (com.mobiledaw.model.Channel) -> Boolean = { true },
+        ): List<Stem> {
             val playing = HashSet<Int>()
             for (i in 0 until compiled.events.size / 5) playing += compiled.events[i * 5]
             val out = ArrayList<Stem>()
             project.channels.take(maxSlots).forEachIndexed { slot, c ->
-                if (slot in playing && !c.mute) out += Stem(c.name, 1L shl slot)
+                if (slot in playing && !c.mute && channelStem(c)) out += Stem(c.name, 1L shl slot)
             }
             val audio = LinkedHashMap<String, Long>()
             SequenceCompiler.audioSlots(project, maxSlots).forEach { (slot, clip) ->
