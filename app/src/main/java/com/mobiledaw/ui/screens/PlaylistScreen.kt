@@ -1216,7 +1216,10 @@ private fun ClipWindowFrame(
                 }
             }
             Spacer(Modifier.height(10.dp))
-            content()
+            // The content scrolls so the bottom rows (Mute, Clone, Delete…) are never cut off.
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                content()
+            }
         }
     }
 }
@@ -1420,20 +1423,8 @@ private fun ClipMixerTrackRow(vm: DawViewModel, clip: AudioClip) {
     var open by remember { mutableStateOf(false) }
     val routed = clip.trackId ?: p.recordingTrackId
     val track = routed?.takeIf { it != MASTER_TRACK_ID }?.let { id -> p.mixerTracks.firstOrNull { it.id == id } }
-    val following = clip.trackId == null && track != null
     Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text("Mixer track", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = DawColors.Ink)
-            Text(
-                when {
-                    track == null -> "Plays straight to the master. Pick a track to give it its own effects."
-                    following -> "Plays through ${track.name}, the recordings track."
-                    else -> "Plays through ${track.name}: its effects, volume and pan apply."
-                },
-                fontSize = 12.sp,
-                color = DawColors.Muted,
-            )
-        }
+        Text("Mixer track", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = DawColors.Ink, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(8.dp))
         Box {
             Box(
