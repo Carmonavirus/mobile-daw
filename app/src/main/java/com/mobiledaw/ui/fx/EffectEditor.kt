@@ -7,9 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -24,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.mobiledaw.ui.fullScreenDialogProperties
+import com.mobiledaw.ui.dialogBarsPadding
 import com.mobiledaw.DawViewModel
 import com.mobiledaw.model.ClipSettings
 import com.mobiledaw.model.EffectType
@@ -48,8 +47,7 @@ fun EffectEditor(vm: DawViewModel, trackId: Long, effectId: Long) {
             Modifier
                 .fillMaxSize()
                 .background(DawColors.Paper)
-                .statusBarsPadding()
-                .navigationBarsPadding(),
+                .dialogBarsPadding(),
         ) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {

@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.40", "2026-12-21T11:00:00Z",
+            listOf(
+                "See notes: the Play bar with the time and Copy notes really sits above the phone's navigation bar now. The window measures the visible part of the screen itself, because some phones never told it where the bar was. Settings, the sound browser and effect windows use the same fix.",
+            ),
+        ),
+        Release(
             "0.12.39", "2026-12-21T10:30:00Z",
             listOf(
                 "Fixed: the app closed straight away on opening when the last project you had open has audio clips on the playlist (since 0.12.38). It opens normally again, with your project as you left it.",
