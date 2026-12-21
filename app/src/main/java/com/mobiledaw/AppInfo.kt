@@ -26,6 +26,13 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.44", "2026-12-21T18:30:00Z",
+            listOf(
+                "Fixed: sending to FL Studio could stop with \"Rendering ... failed: open failed: ENOENT\" on a stem. Each send now renders in a folder of its own that nothing else can clear halfway.",
+                "New: This phone → FL Studio asks how to send your drums: \"Sounds and MIDI\" (a stem for each drum channel plus its notes) or \"MIDI notes only\" (just the notes and the drum samples, to use your own drums in FL). Audio clips on the playlist always come as audio. Your choice is remembered.",
+            ),
+        ),
+        Release(
             "0.12.43", "2026-12-21T12:40:00Z",
             listOf(
                 "Changed: the bar numbers at the top of the playlist now stay put when you scroll down through the rows, so you can tap or drag them to move the playhead from anywhere without scrolling back up.",

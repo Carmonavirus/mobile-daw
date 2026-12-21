@@ -17,6 +17,10 @@ and sends one package. The plugin unpacks it into `Documents/Mobile DAW/FL Studi
 | `MIDI/Patterns/` | one pattern each, from bar 1 | drop onto a channel |
 | `Sounds/` | the samples the channels play | drop onto the Channel rack |
 
+On the phone, **Drums** chooses "Sounds and MIDI" (a stem per drum channel) or "MIDI notes only"
+(no drum stems: notes plus the drum samples). Audio clips on the playlist always come as stems.
+The manifest's `drums` field says which (`audio` / `midi`).
+
 The window lists them all; every row drags straight into FL Studio (double-click shows the file).
 It also shows the song's tempo: set FL Studio's tempo to it first. A plugin can't change FL
 Studio's tempo or build its Playlist itself (VST3 has no way to), so the drag is the one step left.
