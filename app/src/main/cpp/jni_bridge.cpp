@@ -75,6 +75,18 @@ JNIEXPORT void JNICALL Java_com_mobiledaw_audio_NativeEngine_setChannelSlices(
     engine()->core().setChannelSlices(index, e.data(), static_cast<int>(n));
 }
 
+JNIEXPORT void JNICALL Java_com_mobiledaw_audio_NativeEngine_setChannelRegions(
+    JNIEnv* env, jobject, jint index, jfloatArray regions) {
+    if (regions == nullptr) {
+        engine()->core().setChannelRegions(index, nullptr, 0);
+        return;
+    }
+    const jsize n = env->GetArrayLength(regions);
+    std::vector<float> r(static_cast<size_t>(n));
+    if (n > 0) env->GetFloatArrayRegion(regions, 0, n, r.data());
+    engine()->core().setChannelRegions(index, r.data(), static_cast<int>(n));
+}
+
 JNIEXPORT void JNICALL Java_com_mobiledaw_audio_NativeEngine_setChannelBoost(JNIEnv*, jobject, jint index, jfloat gain) {
     engine()->core().setChannelBoost(index, gain);
 }

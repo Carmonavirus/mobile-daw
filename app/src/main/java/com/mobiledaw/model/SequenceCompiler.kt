@@ -30,24 +30,24 @@ object SequenceCompiler {
                 }
             }
         }
-        // Audio clips play on hidden engine slots after the channels (see DawViewModel.syncEngine).
-        audioSlots(project).forEach { (slot, clip) ->
-            if (project.silent(clip)) return@forEach
+        // Audio clips play on hidden engine slots after the channels (see ClipSlots, DawViewModel.syncEngine).
+        val layout = ClipSlots.layout(project)
+        for (clip in project.audioClips) {
+            val (slot, key) = layout.of(clip) ?: continue
             out += slot
             out += clip.startTick
             out += clip.lengthTicks(project.bpm)
-            out += 60
+            out += key
             out += 127
         }
         return Compiled(out.toIntArray(), project.playBars * TICKS_PER_BAR)
     }
 
-    /** Engine slot for each audio clip that fits after the channels (32 slots in total). */
-    fun audioSlots(project: Project, maxSlots: Int = 32): List<Pair<Int, AudioClip>> =
-        project.audioClips.mapIndexedNotNull { i, clip ->
-            val slot = project.channels.size + i
-            if (slot < maxSlots) slot to clip else null
-        }
+    /** Engine slot for each audio clip that plays (shared slots after the channels, 32 slots in total). */
+    fun audioSlots(project: Project, maxSlots: Int = 32): List<Pair<Int, AudioClip>> {
+        val layout = ClipSlots.layout(project, maxSlots)
+        return project.audioClips.mapNotNull { clip -> layout.of(clip)?.let { it.first to clip } }
+    }
 
     /** The key, plus the note's own transpose packed above it (cpp DawCore.h kTuneBias). */
     fun enginePitch(n: Note): Int =

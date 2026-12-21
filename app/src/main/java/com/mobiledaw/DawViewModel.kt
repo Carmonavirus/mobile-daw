@@ -107,6 +107,7 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Slice edges each engine slot was last given (sample chop), so unchanged ones aren't resent. */
     private val sentSlices = arrayOfNulls<List<Float>>(NativeEngine.MAX_CHANNELS)
+    private val sentRegions = arrayOfNulls<List<Float>>(NativeEngine.MAX_CHANNELS)
     private val pendingFontLoads = mutableSetOf<String>()
 
     /** True while a SoundFont is being read into memory (takes a second or two). */
@@ -666,13 +667,85 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         NativeEngine.setChannelSlices(slot, edges?.toFloatArray())
     }
 
+    private fun syncRegions(slot: Int, regions: List<Float>?) {
+        if (sentRegions[slot] == regions) return
+        sentRegions[slot] = regions
+        NativeEngine.setChannelRegions(slot, regions?.toFloatArray())
+    }
+
+    /** Where each sound sits inside a shared clip slot's sample (in frames), and its rate. */
+    private class ClipPack(val key: String, val starts: IntArray, val lengths: IntArray, val rates: FloatArray)
+
+    private val clipPacks = arrayOfNulls<ClipPack>(NativeEngine.MAX_CHANNELS)
+
+    private fun syncClipSlot(s: com.mobiledaw.model.ClipSlots.Slot) {
+        val slot = s.index
+        val clip = s.first
+        NativeEngine.setChannel(slot, Instrument.SAMPLE.id, clip.gain, 0f, false, false)
+        // A clip that keeps its tempo plays a copy rendered at the new pitch, at normal speed.
+        val enginePitch = if (clip.keepsTempo) 0 else clip.pitchSemis
+        NativeEngine.setChannelSampler(slot, false, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0.005f, 0f, enginePitch, clip.reverse)
+        NativeEngine.setChannelBoost(slot, 1f)
+        NativeEngine.setChannelClip(slot, true)
+        syncSlices(slot, null)
+        sentPatches[slot] = null
+        // Each sound: its pitch-shifted copy when ready, else the original (in time) meanwhile.
+        val sounds = s.sources.map { src ->
+            val key = com.mobiledaw.model.ClipSlots.sourceKey(src)
+            val stretched = if (key != src.path) stretchedSample(src, key) else null
+            if (stretched != null) Triple(key, key, stretched) else Triple(key, src.path, decodeSample(src.path))
+        }
+        val packKey = sounds.joinToString("\u0000") { it.second }
+        if (loadedSamples[slot] != packKey || clipPacks[slot]?.key != packKey) {
+            val decoded = sounds.map { it.third }
+            val starts = IntArray(decoded.size)
+            val lengths = IntArray(decoded.size) { decoded[it]?.frames?.size ?: 0 }
+            val rates = FloatArray(decoded.size) { decoded[it]?.sampleRate ?: 0f }
+            val baseRate = rates.firstOrNull { it > 0f } ?: 0f
+            if (decoded.size == 1) {
+                // One sound: send it as it is (no copy).
+                val d = decoded[0]
+                NativeEngine.setSample(slot, d?.frames, d?.right, d?.sampleRate ?: 0f)
+            } else {
+                // Several small sounds: one after another, with a short silent gap between them.
+                var total = 0
+                for (i in decoded.indices) {
+                    starts[i] = total
+                    total += lengths[i] + PACK_GAP_FRAMES
+                }
+                val stereo = decoded.any { it?.right != null }
+                val left = FloatArray(total)
+                val right = if (stereo) FloatArray(total) else null
+                decoded.forEachIndexed { i, d ->
+                    if (d == null) return@forEachIndexed
+                    d.frames.copyInto(left, starts[i])
+                    if (right != null) (d.right ?: d.frames).copyInto(right, starts[i])
+                }
+                NativeEngine.setSample(slot, left, right, baseRate)
+            }
+            loadedSamples[slot] = packKey
+            clipPacks[slot] = ClipPack(packKey, starts, lengths, rates)
+        }
+        val pack = clipPacks[slot] ?: return
+        val index = sounds.withIndex().associate { (i, t) -> t.first to i }
+        val regions = ArrayList<Float>(s.regions.size * 3)
+        for (r in s.regions) {
+            val i = index[r.source] ?: 0
+            val n = pack.lengths[i]
+            regions += pack.starts[i] + r.from * n
+            regions += pack.starts[i] + r.to * n
+            regions += pack.rates[i]
+        }
+        syncRegions(slot, regions)
+    }
+
     private fun syncEngine() {
         val p = project
         NativeEngine.setBpm(p.bpm.toFloat())
         NativeEngine.setMetronome(metronomeOn, BEATS_PER_BAR)
         NativeEngine.setMasterVolume(p.masterVolume)
-        val audioSlots = SequenceCompiler.audioSlots(p, NativeEngine.MAX_CHANNELS)
-        NativeEngine.setChannelCount((p.channels.size + audioSlots.size).coerceAtMost(NativeEngine.MAX_CHANNELS))
+        val clipLayout = com.mobiledaw.model.ClipSlots.layout(p, NativeEngine.MAX_CHANNELS)
+        NativeEngine.setChannelCount((p.channels.size + clipLayout.slots.size).coerceAtMost(NativeEngine.MAX_CHANNELS))
         p.channels.take(NativeEngine.MAX_CHANNELS).forEachIndexed { i, c ->
             // Built-in drums and SoundFont drum hits play a recording of their hit through the
             // sampler, like kit sounds, so every drum has the same channel settings.
@@ -688,6 +761,7 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
             NativeEngine.setChannelSampler(i, c.cutItself, c.trimStart, c.trimEnd, c.envDelay, c.attack, c.hold, c.decay, c.sustain, c.release, c.tension, transpose, c.reverse)
             NativeEngine.setChannelBoost(i, sampleBoostGain(c))
             syncSlices(i, if (c.isChopped && path != null) c.slices else null)
+            syncRegions(i, null)
             syncSynth(i, c)
             if (loadedSamples[i] != path) {
                 val decoded = path?.let { decodeSample(it) }
@@ -696,28 +770,9 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
             }
             syncExtraEngine(i, c)
         }
-        // Audio clips each get a hidden sample slot after the channels.
-        audioSlots.forEach { (slot, clip) ->
-            NativeEngine.setChannel(slot, Instrument.SAMPLE.id, clip.gain, 0f, project.silent(clip), false)
-            val (trimA, trimB) = com.mobiledaw.model.ClipEdit.trimFractions(clip)
-            // A clip that keeps its tempo plays a copy rendered at the new pitch, at normal speed.
-            val enginePitch = if (clip.keepsTempo) 0 else clip.pitchSemis
-            NativeEngine.setChannelSampler(slot, false, trimA, trimB, 0f, 0f, 0f, 0f, 1f, 0.005f, 0f, enginePitch, clip.reverse)
-            NativeEngine.setChannelBoost(slot, 1f)
-            NativeEngine.setChannelClip(slot, true)
-            syncSlices(slot, null)
-            sentPatches[slot] = null
-            val key = stretchKey(clip)
-            if (loadedSamples[slot] != key) {
-                val stretched = if (key != clip.path) stretchedSample(clip, key) else null
-                // Until the shifted copy is ready, the clip plays its original sound (in time).
-                val (decoded, loaded) = if (stretched != null) stretched to key else decodeSample(clip.path) to clip.path
-                if (loadedSamples[slot] != loaded) {
-                    NativeEngine.setSample(slot, decoded?.frames, decoded?.right, decoded?.sampleRate ?: 0f)
-                    loadedSamples[slot] = loaded
-                }
-            }
-        }
+        // Audio clips share hidden sample slots after the channels: each clip is a region of its
+        // slot's sound (see ClipSlots), so a song can have far more clips than there are slots.
+        clipLayout.slots.forEach { s -> syncClipSlot(s) }
         // While exporting, the engine plays the export's sequence; it gets this one back afterwards.
         if (exporting) {
             syncMixer()
@@ -1368,8 +1423,7 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         }
 
     /** Which sound an audio clip's engine slot plays: its file, or a pitch-shifted copy of it. */
-    private fun stretchKey(clip: AudioClip): String =
-        if (clip.keepsTempo) "${clip.path}#stretch${clip.stretch.id}:${clip.pitchSemis}" else clip.path
+    private fun stretchKey(clip: AudioClip): String = com.mobiledaw.model.ClipSlots.sourceKey(clip)
 
     /** True while the clip's new pitch is being rendered (it plays its original sound meanwhile). */
     fun isStretching(clip: AudioClip): Boolean = stretchKey(clip) in stretchingKeys
@@ -4133,8 +4187,8 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         }
         // Recordings play through the recording track (the Vocals track by default);
         // imported audio files through the mixer track made for them.
-        SequenceCompiler.audioSlots(p, NativeEngine.MAX_CHANNELS).forEach { (slot, clip) ->
-            NativeEngine.setChannelInsert(slot, insertIndex(clip.trackId ?: p.recordingTrackId))
+        com.mobiledaw.model.ClipSlots.layout(p, NativeEngine.MAX_CHANNELS).slots.forEach { s ->
+            NativeEngine.setChannelInsert(s.index, insertIndex(s.first.trackId ?: p.recordingTrackId))
         }
     }
 
@@ -4463,6 +4517,9 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         /** Pseudo sample path for a built-in drum's recorded hit, e.g. "builtin:hat". */
         private const val BUILT_IN_PREFIX = "builtin:"
         private const val BUILT_IN_RATE = 48000f
+
+        /** Silent frames between the sounds packed into one shared clip slot. */
+        private const val PACK_GAP_FRAMES = 64
         /** The app is in 4/4: metronome accents and the record count-in use this. */
         const val BEATS_PER_BAR = com.mobiledaw.model.TICKS_PER_BAR / com.mobiledaw.model.TICKS_PER_BEAT
         /** [countIn] value for the "GO" shown as the take starts. */

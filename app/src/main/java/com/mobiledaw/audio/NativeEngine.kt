@@ -40,6 +40,12 @@ object NativeEngine {
     /** Sample chop: slice edges (0..1 of the sample) for a sampler slot; slice i plays on key 60 + i. Null or < 2 edges = off. */
     external fun setChannelSlices(index: Int, edges: FloatArray?)
 
+    /**
+     * Shared audio-clip slot: (start frame, end frame, sample rate) per region of the slot's sample;
+     * region i plays on key 60 + i to its end, without choking the others. Null or empty = off.
+     */
+    external fun setChannelRegions(index: Int, regions: FloatArray?)
+
     /** [events] is flat: channel, startTick, lengthTicks, pitch, velocity (0..127) per note. */
     external fun setSequence(events: IntArray, loopTicks: Int)
     external fun previewNote(channel: Int, pitch: Int, velocity: Int)
