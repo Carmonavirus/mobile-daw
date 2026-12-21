@@ -26,9 +26,16 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
-            "0.12.34", "2026-12-21T00:35:00Z",
+            "0.12.35", "2026-12-21T00:35:00Z",
             listOf(
                 "Tool buttons (Pencil, Cut, Mute, Loop) in the playlist and piano roll are icons only now, without the names under them, so the windows above get a bit more height. Once a loop is set, its bars show beside the Loop icon.",
+            ),
+        ),
+        Release(
+            "0.12.34", "2026-12-21T00:20:00Z",
+            listOf(
+                "Audio clip window scrolls again, so Mute, Clone, Delete, Make unique and Chop are back at the bottom (the Mixer track row had pushed them off screen).",
+                "Mixer track row is just the name and the track picker now, without the explanation text.",
             ),
         ),
         Release(
