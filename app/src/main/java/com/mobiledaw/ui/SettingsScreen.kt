@@ -47,6 +47,9 @@ import com.mobiledaw.ui.theme.ThemeStore
 @Composable
 fun SettingsScreen(vm: DawViewModel, onOpenProjects: () -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
+    val updateState = com.mobiledaw.AppUpdater.state
+    // Look for a newer build when Settings opens, so the Update line can say one is ready.
+    androidx.compose.runtime.LaunchedEffect(Unit) { com.mobiledaw.AppUpdater.checkQuietly(context) }
     val version = AppInfo.version
     val choice = DawColors.choice
     fun pick(c: ThemeChoice) = ThemeStore.save(context, c)
@@ -161,11 +164,36 @@ fun SettingsScreen(vm: DawViewModel, onOpenProjects: () -> Unit, onDismiss: () -
                         Column(Modifier.weight(1f)) {
                             Text("Version $version", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = DawColors.Ink)
                             Text("${AppInfo.buildLabel} · built ${AppInfo.buildTime}", fontSize = 12.sp, color = DawColors.Muted)
-                            Text("Update downloads the newest build. Open it and tap Install.", fontSize = 12.sp, color = DawColors.Muted)
+                            Text(
+                                com.mobiledaw.AppUpdater.statusText(updateState)
+                                    ?: "Update downloads the newest build inside the app and installs it. Your projects are kept.",
+                                fontSize = 12.sp, color = DawColors.Muted,
+                            )
                         }
                         Spacer(Modifier.width(8.dp))
-                        TextAction("Update", strong = true) { AppInfo.openLatestDownload(context) }
+                        TextAction(com.mobiledaw.AppUpdater.buttonLabel(updateState), strong = true) {
+                            com.mobiledaw.AppUpdater.onUpdateTapped(context)
+                        }
                     }
+                    if (updateState is com.mobiledaw.AppUpdater.State.Downloading) {
+                        Spacer(Modifier.height(10.dp))
+                        val pct = (updateState as com.mobiledaw.AppUpdater.State.Downloading).percent
+                        Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)).background(DawColors.Chip)) {
+                            Box(Modifier.fillMaxWidth(pct / 100f).height(6.dp).clip(RoundedCornerShape(50)).background(DawColors.Accent))
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "Cancel download",
+                            fontSize = 12.sp, color = DawColors.InkSoft,
+                            modifier = Modifier.clickable { com.mobiledaw.AppUpdater.cancel() },
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Download in the browser instead",
+                        fontSize = 12.sp, color = DawColors.InkSoft,
+                        modifier = Modifier.clickable { AppInfo.openLatestDownload(context) },
+                    )
                 }
                 Spacer(Modifier.height(8.dp))
                 // The version log is long, so it starts folded; tap its header to open or close it.

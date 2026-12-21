@@ -159,7 +159,8 @@ jobs:
             *) tag=latest-build; title="Latest build"; latest="--latest" ;;
           esac
           cp app-debug.apk mobile-daw.apk
-          notes="Debug build of ${GITHUB_REF_NAME} at ${GITHUB_SHA::7}. Updated automatically on every push."
+          # "build N" (= the APK's versionCode) lets the app's Update button tell whether this is newer.
+          notes="Debug build ${GITHUB_RUN_NUMBER} of ${GITHUB_REF_NAME} at ${GITHUB_SHA::7}. Updated automatically on every push."
           if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null; then
             gh release upload "$tag" mobile-daw.apk --clobber -R "$GITHUB_REPOSITORY"
             gh release edit "$tag" --notes "$notes" -R "$GITHUB_REPOSITORY"

@@ -2,4 +2,6 @@
 <!-- Rendered exports (WAV, MP3, stems, MIDI) that can be shared to other apps. -->
 <paths>
     <cache-path name="exports" path="exports/" />
+    <!-- Settings → Update: the downloaded APK handed to Android's installer. -->
+    <cache-path name="updates" path="updates/" />
 </paths>

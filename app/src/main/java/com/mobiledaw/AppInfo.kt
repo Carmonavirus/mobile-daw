@@ -26,6 +26,14 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.45", "2026-12-21T19:00:00Z",
+            listOf(
+                "New: Settings → Update now updates the app by itself. It checks for a newer build, downloads it inside the app with a progress bar and opens Android's installer, so you no longer need the browser. Your projects are kept.",
+                "The first time, Android asks you to allow installs from Mobile DAW: turn on \"Allow from this source\", come back and tap Install. After that it's one tap.",
+                "Settings also tells you when a newer build is ready as soon as you open it.",
+            ),
+        ),
+        Release(
             "0.12.44", "2026-12-21T18:30:00Z",
             listOf(
                 "Fixed: sending to FL Studio could stop with \"Rendering ... failed: open failed: ENOENT\" on a stem. Each send now renders in a folder of its own that nothing else can clear halfway.",

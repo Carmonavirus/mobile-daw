@@ -12,6 +12,7 @@ plugins {
 val appSrc = rootDir.resolve("../../app/src/main/java")
 val androidOnly = listOf(
     "com/mobiledaw/MainActivity.kt",
+    "com/mobiledaw/AppUpdater.kt",
     "com/mobiledaw/PhoneTurn.kt",
     "com/mobiledaw/audio/NativeEngine.kt",
     "com/mobiledaw/audio/SynthEngine.kt",
