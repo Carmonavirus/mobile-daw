@@ -7,6 +7,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -114,6 +118,15 @@ import com.mobiledaw.ui.theme.DawColors
 private val LANE_H = 52.dp
 private val HEADER_H = 24.dp
 private val GUTTER_W = 40.dp
+/** Space above the bar numbers when the playlist is scrolled to the top. */
+private val GRID_TOP_PAD = 4.dp
+
+/**
+ * How far down the grid (in px) the bar numbers are drawn so they stay at the top of the view:
+ * 0 while the rows are scrolled to the top, then following the vertical scroll.
+ */
+private fun rulerPin(scrollPx: Int, density: androidx.compose.ui.unit.Density): Int =
+    (scrollPx - with(density) { GRID_TOP_PAD.roundToPx() }).coerceAtLeast(0)
 private val HANDLE_R = 6.dp
 private val HANDLE_HIT = 18.dp
 /** How far the playhead may glide past the last engine reading (they arrive every ~33 ms). */
@@ -268,6 +281,9 @@ fun PlaylistScreen(vm: DawViewModel) {
     val barW = vm.playlistBarDp.dp
     val barWState = rememberUpdatedState(barW)
     val hScroll = rememberScrollState()
+    // Rows scroll up and down under the bar numbers, which stay pinned at the top (FL-style), so
+    // the playhead can be placed from anywhere in a tall playlist.
+    val vScroll = rememberScrollState()
     // When the finger last touched the grid (System.nanoTime), and whether one is down now:
     // the playlist doesn't page along with the song while you're working on it.
     val touch = remember { LongArray(2) }
@@ -305,6 +321,7 @@ fun PlaylistScreen(vm: DawViewModel) {
     fun eraseAt(pos: Offset) {
         if (openAudioId != null || openPatternIndex != null) return
         val g = with(density) { Grid(barW.toPx(), LANE_H.toPx(), HEADER_H.toPx(), 2.dp.toPx(), 4.dp.toPx()) }
+        if (pos.y - rulerPin(vScroll.value, density) < g.header) return
         when (val h = hitTest(vm.project, g, pos, with(density) { HANDLE_HIT.toPx() }, vm.project.rowCount)) {
             is Hit.AudioBody -> vm.deleteAudioClip(h.clip.id)
             is Hit.AudioEdge -> vm.deleteAudioClip(h.clip.id)
@@ -392,12 +409,21 @@ fun PlaylistScreen(vm: DawViewModel) {
         Row(
             Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 52.dp),
+                .verticalScroll(vScroll)
+                .padding(start = 8.dp, end = 8.dp, top = GRID_TOP_PAD, bottom = 52.dp),
         ) {
             // Track names stay put while the grid scrolls.
             Column(Modifier.width(GUTTER_W)) {
-                Box(Modifier.height(HEADER_H))
+                // Covers the row numbers that scroll up behind the pinned bar numbers.
+                Box(
+                    Modifier
+                        .zIndex(1f)
+                        .offset { IntOffset(0, rulerPin(vScroll.value, density)) }
+                        .fillMaxWidth()
+                        .height(HEADER_H)
+                        .background(DawColors.Paper)
+                        .pointerInput(Unit) { detectTapGestures { } },
+                )
                 for (lane in 0 until rows) {
                     LaneNumber(
                         lane,
@@ -505,7 +531,8 @@ fun PlaylistScreen(vm: DawViewModel) {
                                 while (true) {
                                     val event = awaitPointerEvent()
                                     val change = event.changes.firstOrNull() ?: continue
-                                    hoverHit = if (change.type != PointerType.Mouse || event.type == PointerEventType.Exit) {
+                                    val underRuler = change.position.y - rulerPin(vScroll.value, this) < HEADER_H.toPx()
+                                    hoverHit = if (change.type != PointerType.Mouse || event.type == PointerEventType.Exit || underRuler) {
                                         null
                                     } else {
                                         val g = Grid(barWState.value.toPx(), LANE_H.toPx(), HEADER_H.toPx(), 2.dp.toPx(), 4.dp.toPx())
@@ -524,10 +551,12 @@ fun PlaylistScreen(vm: DawViewModel) {
                                 val hit = hitTest(p, g, down.position, HANDLE_HIT.toPx(), rowCount)
                                 val lane = ((down.position.y - g.header) / g.lh).toInt()
                                 val tick = g.tickAt(down.position.x)
+                                // The bar numbers stay pinned at the top of the view, wherever the rows are scrolled.
+                                val inRuler = down.position.y - rulerPin(vScroll.value, this) < g.header
 
                                 fun tap() {
                                     // Tap the bar numbers to move the song playhead there.
-                                    if (down.position.y < g.header) {
+                                    if (inRuler) {
                                         vm.switchMode(PlayMode.SONG)
                                         vm.seekToTick(tick)
                                         return
@@ -546,7 +575,7 @@ fun PlaylistScreen(vm: DawViewModel) {
                                     }
                                 }
 
-                                if (down.position.y < g.header) {
+                                if (inRuler) {
                                     // Bar numbers: a tap or a drag moves the playhead to the finger. Only
                                     // after tapping Loop does a drag select the bars to loop instead
                                     // (from where the finger went down to where it lifts).
@@ -589,7 +618,7 @@ fun PlaylistScreen(vm: DawViewModel) {
                                     return@awaitEachGesture
                                 }
 
-                                if (tool == PlaylistTool.CUT && lane in 0 until rowCount && down.position.y >= g.header &&
+                                if (tool == PlaylistTool.CUT && lane in 0 until rowCount && !inRuler &&
                                     (vm.audioClipAt(lane, tick) != null || vm.patternClipAt(lane, tick) >= 0)
                                 ) {
                                     // Cut held on a clip: a line follows the finger (on the snap grid) and
@@ -685,21 +714,9 @@ fun PlaylistScreen(vm: DawViewModel) {
                     val lh = g.lh
                     val header = g.header
                     val gap = g.gap
-                    val numberStyle = TextStyle(fontSize = 10.sp, color = DawColors.Muted)
                     val handles = ArrayList<Pair<Offset, Color>>()
 
-                    // Bar numbers along the top: every bar when zoomed in, every 4 or 8 when zoomed out.
-                    val every = when {
-                        barW >= 80.dp -> 1
-                        barW >= 22.dp -> 4
-                        else -> 8
-                    }
-                    for (bar in 0 until bars) {
-                        if (bar % every == 0) {
-                            val label = measurer.measure("${bar + 1}", numberStyle)
-                            drawText(label, topLeft = Offset(bar * bw + 4.dp.toPx(), (header - label.size.height) / 2f))
-                        }
-                    }
+                    // The bar numbers are drawn on their own pinned layer below.
                     // Cells, shaded in groups of four bars (bars 1-4 plain, 5-8 shaded, ...). The
                     // shaded colour is mixed from the plain cell toward the text colour so the two
                     // stay apart on every theme; on dark themes Card and Chip were nearly equal.
@@ -746,21 +763,17 @@ fun PlaylistScreen(vm: DawViewModel) {
                         }
                     }
 
-                    // Loop region (or the one being dragged out): a band in the bar numbers with
-                    // brackets at its ends, and a light tint down the rows.
+                    // Loop region (or the one being dragged out): a light tint down the rows with
+                    // lines at its ends. Its band in the bar numbers is on the pinned ruler layer.
                     (loopDrag ?: vm.loopRegion.takeIf { vm.mode == PlayMode.SONG })?.let { region ->
                         val left = g.x(region.first)
                         val right = g.x(region.last + 1)
                         val bottom = header + rows * lh
                         val accent = DawColors.Accent
                         drawRect(accent.copy(alpha = 0.07f), Offset(left, header), Size(right - left, bottom - header))
-                        drawRect(accent.copy(alpha = 0.28f), Offset(left, 0f), Size(right - left, header))
                         val w = 2.dp.toPx()
-                        val tab = 6.dp.toPx()
-                        drawLine(accent, Offset(left + w / 2, 0f), Offset(left + w / 2, bottom), w)
-                        drawLine(accent, Offset(right - w / 2, 0f), Offset(right - w / 2, bottom), w)
-                        drawLine(accent, Offset(left, w / 2), Offset(left + tab, w / 2), w)
-                        drawLine(accent, Offset(right - tab, w / 2), Offset(right, w / 2), w)
+                        drawLine(accent, Offset(left + w / 2, header), Offset(left + w / 2, bottom), w)
+                        drawLine(accent, Offset(right - w / 2, header), Offset(right - w / 2, bottom), w)
                     }
 
                     // Pattern clips
@@ -892,14 +905,52 @@ fun PlaylistScreen(vm: DawViewModel) {
                         drawWave(vm.takePeaks, x, y + 6.dp.toPx(), w, h - 12.dp.toPx(), RecordRed, normalize = false)
                     }
                 }
+                // Bar numbers on their own layer, pinned to the top of the view while the rows
+                // scroll under them (only this strip redraws as you scroll).
+                Canvas(Modifier.matchParentSize()) {
+                    val pin = rulerPin(vScroll.value, this).toFloat()
+                    val bw = barW.toPx()
+                    val header = HEADER_H.toPx()
+                    drawRect(DawColors.Paper, Offset(0f, pin), Size(size.width, header))
+                    (loopDrag ?: vm.loopRegion.takeIf { vm.mode == PlayMode.SONG })?.let { region ->
+                        val left = region.first.toFloat() / TICKS_PER_BAR * bw
+                        val right = (region.last + 1).toFloat() / TICKS_PER_BAR * bw
+                        val accent = DawColors.Accent
+                        drawRect(accent.copy(alpha = 0.28f), Offset(left, pin), Size(right - left, header))
+                        val w = 2.dp.toPx()
+                        val tab = 6.dp.toPx()
+                        drawLine(accent, Offset(left + w / 2, pin), Offset(left + w / 2, pin + header), w)
+                        drawLine(accent, Offset(right - w / 2, pin), Offset(right - w / 2, pin + header), w)
+                        drawLine(accent, Offset(left, pin + w / 2), Offset(left + tab, pin + w / 2), w)
+                        drawLine(accent, Offset(right - tab, pin + w / 2), Offset(right, pin + w / 2), w)
+                    }
+                    // Every bar when zoomed in, every 4 or 8 when zoomed out.
+                    val every = when {
+                        barW >= 80.dp -> 1
+                        barW >= 22.dp -> 4
+                        else -> 8
+                    }
+                    val numberStyle = TextStyle(fontSize = 10.sp, color = DawColors.Muted)
+                    for (bar in 0 until bars) {
+                        if (bar % every == 0) {
+                            val label = measurer.measure("${bar + 1}", numberStyle)
+                            drawText(label, topLeft = Offset(bar * bw + 4.dp.toPx(), pin + (header - label.size.height) / 2f))
+                        }
+                    }
+                    if (pin > 0f) {
+                        // A thin edge under the pinned numbers, so the rows read as sliding beneath them.
+                        drawLine(DawColors.Muted.copy(alpha = 0.25f), Offset(0f, pin + header), Offset(size.width, pin + header), 1.dp.toPx())
+                    }
+                }
                 // Song playhead on its own layer, so only the line redraws each frame.
                 Canvas(Modifier.matchParentSize()) {
                     if (vm.mode != PlayMode.SONG) return@Canvas
                     val x = headTick / TICKS_PER_BAR * barW.toPx()
                     val color = if (recording) RecordRed else DawColors.Accent
-                    val top = HEADER_H.toPx()
-                    val bottom = top + LANE_H.toPx() * rows
-                    drawLine(color, Offset(x, top - 2.dp.toPx()), Offset(x, bottom), 2.dp.toPx())
+                    val pin = rulerPin(vScroll.value, this).toFloat()
+                    val top = HEADER_H.toPx() + pin
+                    val bottom = HEADER_H.toPx() + LANE_H.toPx() * rows
+                    drawLine(color, Offset(x, top - 2.dp.toPx()), Offset(x, maxOf(top, bottom)), 2.dp.toPx())
                     // Marker in the bar-number ruler.
                     val half = 6.dp.toPx()
                     val marker = Path().apply {
