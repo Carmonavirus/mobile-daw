@@ -207,13 +207,13 @@ private fun FlStudioPage(vm: DawViewModel, state: QrState.Menu, activity: androi
         "Sounds and MIDI",
         "Each drum channel as an audio stem, plus its MIDI notes.",
         selected = vm.flDrumAudio,
-    ) { vm.setFlDrumAudio(true) }
+    ) { vm.chooseFlDrumAudio(true) }
     Spacer(Modifier.height(6.dp))
     FlOption(
         "MIDI notes only",
         "No drum stems: just their notes (and their samples), to play with your own drums in FL.",
         selected = !vm.flDrumAudio,
-    ) { vm.setFlDrumAudio(false) }
+    ) { vm.chooseFlDrumAudio(false) }
     Spacer(Modifier.height(14.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         TextAction(if (state.forCode != null) "Send to FL Studio" else "Scan FL Studio's code", strong = true) { vm.qrFlGo(activity) }

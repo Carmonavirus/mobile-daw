@@ -4003,7 +4003,7 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
     var flDrumAudio by mutableStateOf(prefs.getBoolean("fl_drum_audio", true))
         private set
 
-    fun setFlDrumAudio(on: Boolean) {
+    fun chooseFlDrumAudio(on: Boolean) {
         flDrumAudio = on
         prefs.edit().putBoolean("fl_drum_audio", on).apply()
     }
