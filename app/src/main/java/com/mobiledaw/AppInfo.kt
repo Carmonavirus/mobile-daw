@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.41", "2026-12-21T11:10:00Z",
+            listOf(
+                "Fixed: audio on the playlist stayed silent, only some clips played, or they played the wrong part and drifted off the beat (since 0.12.38). It happened with files recorded at a different rate than your phone plays at (most WAVs and MP3s are 44.1 kHz, phones play at 48 kHz). Every clip plays the right part, in time, again.",
+            ),
+        ),
+        Release(
             "0.12.40", "2026-12-21T11:00:00Z",
             listOf(
                 "See notes: the Play bar with the time and Copy notes really sits above the phone's navigation bar now. The window measures the visible part of the screen itself, because some phones never told it where the bar was. Settings, the sound browser and effect windows use the same fix.",
