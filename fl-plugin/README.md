@@ -12,6 +12,7 @@ and sends one package. The plugin unpacks it into `Documents/Mobile DAW/FL Studi
 | Folder | What | In FL Studio |
 | --- | --- | --- |
 | `Stems/` | one 24-bit WAV per channel / mixer track, whole song, effects included, all from bar 1 | drag **All stems** onto the Playlist at bar 1 |
+| `MIDI/Channel rack/` | every channel, each on its own MIDI channel (16 per file) | drag **All channels** onto the Channel rack: one FL channel per part |
 | `MIDI/` | the whole song's notes | File → Import → MIDI file |
 | `MIDI/Channels/` | one channel each | drop onto a Channel rack channel |
 | `MIDI/Patterns/` | one pattern each, from bar 1 | drop onto a channel |

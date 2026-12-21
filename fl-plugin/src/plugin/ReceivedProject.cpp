@@ -47,12 +47,15 @@ ReceivedProject ReceivedProject::load(const juce::File& folder) {
         p.bars = static_cast<int>(o->getProperty("bars"));
     }
 
-    auto add = [&p](juce::String title, juce::String hint, juce::Array<juce::File> files, bool dragAll) {
+    auto add = [&p](juce::String title, juce::String hint, juce::Array<juce::File> files, bool dragAll, bool highlight = false) {
         if (files.isEmpty()) return;
-        p.groups.push_back({std::move(title), std::move(hint), std::move(files), dragAll});
+        p.groups.push_back({std::move(title), std::move(hint), std::move(files), dragAll, highlight});
     };
     add("Stems", "Drag \"All stems\" onto the Playlist at bar 1: every channel lands on its own track, lined up.",
         filesIn(folder.getChildFile("Stems"), isAudio), true);
+    add("All channels (MIDI)",
+        "Drag onto the Channel rack: each channel becomes its own FL channel with its notes (if FL asks, keep \"one channel per track\").",
+        filesIn(folder.getChildFile("MIDI").getChildFile("Channel rack"), isMidi), false, true);
     add("Song MIDI", "Every channel's notes in one file: open it with File > Import > MIDI file.",
         filesIn(folder.getChildFile("MIDI"), isMidi), false);
     add("MIDI per channel", "Drop one onto a Channel rack channel to put its notes in that channel's piano roll.",
@@ -82,7 +85,7 @@ ReceivedProject ReceivedProject::unpack(const juce::File& zipFile, const juce::F
     }
     const bool fl = zip.getIndexOfFileName(manifestName) >= 0;
     if (!fl && zip.getIndexOfFileName("mobile-daw-project.txt") >= 0) {
-        error = "The phone sent a whole Mobile DAW project instead of an FL Studio package. Update Mobile DAW on the phone and choose \"This phone \u2192 FL Studio\".";
+        error = juce::String::fromUTF8("The phone sent a whole Mobile DAW project instead of an FL Studio package. Update Mobile DAW on the phone and choose \"This phone \u2192 FL Studio\".");
         return {};
     }
 

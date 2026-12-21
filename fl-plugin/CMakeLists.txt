@@ -17,6 +17,10 @@ option(MDL_CLI "Build the command line receiver used by the link test" ON)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+# Source and string literals are UTF-8 (MSVC would otherwise turn "·" and "→" into code page bytes).
+if(MSVC)
+    add_compile_options(/utf-8)
+endif()
 # One plugin file with everything inside: no DLLs to ship next to it.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)

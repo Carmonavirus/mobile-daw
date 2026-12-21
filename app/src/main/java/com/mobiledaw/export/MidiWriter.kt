@@ -70,6 +70,28 @@ object MidiWriter {
         return file(format = 1, tracks)
     }
 
+    /**
+     * For FL Studio's Channel rack: up to 16 parts in one type 1 file, each on its own MIDI channel
+     * (1 to 16, drums too: no shared channel 10), named after its rack channel. Dropped on the
+     * Channel rack, FL makes one channel per MIDI channel, so every part becomes its own channel.
+     */
+    fun rackBytes(song: Song, parts: List<Part>): ByteArray {
+        require(parts.size <= 16) { "At most 16 parts per file" }
+        val conductor = Track().apply {
+            name(song.name)
+            songMeta(song)
+            end(song.endTick)
+        }
+        val tracks = listOf(conductor.bytes()) + parts.mapIndexed { i, part ->
+            Track().apply {
+                name(part.name)
+                notes(part.notes, i)
+                end(song.endTick)
+            }.bytes()
+        }
+        return file(format = 1, tracks)
+    }
+
     fun channelBytes(song: Song, part: Part): ByteArray {
         // MIDI channel 1 for everything: the receiving channel decides the sound, and FL Studio
         // doesn't treat channel 10 specially when notes are dropped on a channel.

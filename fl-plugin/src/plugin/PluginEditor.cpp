@@ -119,7 +119,7 @@ void ProjectList::show(const ReceivedProject& p) {
     int y = 0;
     for (auto& group : p.groups) {
         headers_.push_back({group.title, group.hint, y});
-        y += 46;
+        y += 56;
         auto addRow = [&](juce::String title, juce::String detail, juce::Array<juce::File> files, bool primary) {
             auto row = std::make_unique<FileRow>(std::move(title), std::move(detail), std::move(files), primary);
             addAndMakeVisible(*row);
@@ -133,7 +133,7 @@ void ProjectList::show(const ReceivedProject& p) {
             for (auto& f : group.files) total += f.getSize();
             addRow("All " + group.title.toLowerCase() + " (" + juce::String(group.files.size()) + ")", sizeText(total), group.files, true);
         }
-        for (auto& f : group.files) addRow(f.getFileNameWithoutExtension(), sizeText(f.getSize()), {f}, false);
+        for (auto& f : group.files) addRow(f.getFileNameWithoutExtension(), sizeText(f.getSize()), {f}, group.highlight);
         y += 10;
     }
     height_ = y;
@@ -153,7 +153,7 @@ void ProjectList::paint(juce::Graphics& g) {
         g.drawText(h.title, 2, h.y + 2, getWidth() - 4, 18, juce::Justification::centredLeft);
         g.setColour(colours::dim);
         g.setFont(font(12.0f));
-        g.drawFittedText(h.hint, 2, h.y + 20, getWidth() - 4, 22, juce::Justification::topLeft, 2, 0.9f);
+        g.drawFittedText(h.hint, 2, h.y + 20, getWidth() - 4, 32, juce::Justification::topLeft, 2, 0.9f);
     }
 }
 } // namespace mdlui
@@ -239,7 +239,7 @@ void LinkEditor::paint(juce::Graphics& g) {
     g.drawText("Mobile DAW Link", header.withTrimmedLeft(16).removeFromTop(28), juce::Justification::centredLeft);
     g.setColour(colours::dim);
     g.setFont(font(13.0f));
-    g.drawText("Phone projects into FL Studio  \u00b7  v" MDL_VERSION, header.withTrimmedLeft(16).withTrimmedTop(28).removeFromTop(20),
+    g.drawText(juce::String::fromUTF8("Phone projects into FL Studio  \u00b7  v" MDL_VERSION), header.withTrimmedLeft(16).withTrimmedTop(28).removeFromTop(20),
                juce::Justification::centredLeft);
 
     const auto stage = session_.stage();

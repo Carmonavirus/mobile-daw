@@ -20,6 +20,8 @@ import java.util.zip.ZipOutputStream
  *   mobile-daw-fl.json          name, tempo, key, bars
  *   Stems/NN <channel>.wav      every channel / mixer track, 24-bit, the whole song, all from bar 1
  *   MIDI/<song>.mid             every channel's notes
+ *   MIDI/Channel rack/All channels.mid: every channel, each on its own MIDI channel (16 per file): one drag
+ *                               onto FL's Channel rack makes a channel per part, with its notes
  *   MIDI/Channels/NN <ch>.mid   one channel each (drops onto one FL channel)
  *   MIDI/Patterns/NN <p>.mid    one pattern each
  *   Sounds/<file>               the samples the channels play
@@ -94,6 +96,17 @@ object FlPackage {
         }
         entries += sounds.map { (k, v) -> k to v }
 
+        // One drag for the whole Channel rack. FL splits a dropped file by MIDI channel, and there
+        // are 16, so bigger songs get a file per 16 channels.
+        val rack = ArrayList<Pair<String, ByteArray>>()
+        val parts = MidiWriter.parts(project, compiled.events)
+        val song = MidiWriter.song(project, compiled.loopTicks)
+        val chunks = parts.chunked(16)
+        chunks.forEachIndexed { i, chunk ->
+            val name = if (chunks.size == 1) "All channels" else "Channels ${i * 16 + 1}-${i * 16 + chunk.size}"
+            rack += "MIDI/Channel rack/$name.mid" to MidiWriter.rackBytes(song, chunk)
+        }
+
         val manifest = JsonObject(
             mapOf(
                 "format" to JsonPrimitive(FORMAT),
@@ -118,6 +131,11 @@ object FlPackage {
             zip.putNextEntry(ZipEntry(MANIFEST))
             zip.write(manifest.toString().encodeToByteArray())
             zip.closeEntry()
+            for ((name, bytes) in rack) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(bytes)
+                zip.closeEntry()
+            }
             for ((name, f) in entries) {
                 if (cancelled()) throw ExportCancelled()
                 zip.putNextEntry(ZipEntry(name))
