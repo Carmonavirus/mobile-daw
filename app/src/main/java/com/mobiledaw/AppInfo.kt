@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.42", "2026-12-21T12:30:00Z",
+            listOf(
+                "New: send the song you're working on straight into FL Studio. Install the free Mobile DAW Link plugin on your computer (Projects → Transfer by QR → Get the FL Studio plugin), add it to FL Studio's Channel rack and it shows a QR code. On the phone open Projects → Transfer by QR → This phone → FL Studio and scan it. Every channel arrives as a stem (all from bar 1, effects included), plus MIDI for the whole song, each channel and each pattern, and the samples your channels use. Drag \"All stems\" from the plugin onto FL's Playlist and the song is there, lined up.",
+            ),
+        ),
+        Release(
             "0.12.41", "2026-12-21T11:10:00Z",
             listOf(
                 "Fixed: audio on the playlist stayed silent, only some clips played, or they played the wrong part and drifted off the beat (since 0.12.38). It happened with files recorded at a different rate than your phone plays at (most WAVs and MP3s are 44.1 kHz, phones play at 48 kHz). Every clip plays the right part, in time, again.",

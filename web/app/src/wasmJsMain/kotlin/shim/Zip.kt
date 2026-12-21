@@ -36,6 +36,8 @@ class ZipOutputStream(private val out: java.io.OutputStream) : java.io.OutputStr
     private var name: String? = null
     private var buf = java.io.ByteArrayOutputStream()
     fun putNextEntry(e: ZipEntry) { closeEntry(); name = e.name; buf = java.io.ByteArrayOutputStream() }
+    /** Compression level: ignored here (the web zip has its own). */
+    @Suppress("UNUSED_PARAMETER") fun setLevel(level: Int) {}
     fun closeEntry() { name?.let { files += it to buf.toByteArray() }; name = null }
     override fun write(b: Int) = buf.write(b)
     override fun write(b: ByteArray, off: Int, len: Int) = buf.write(b, off, len)
