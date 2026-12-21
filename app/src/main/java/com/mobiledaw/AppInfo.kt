@@ -26,13 +26,19 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
-            "0.12.36", "2026-12-21T00:45:00Z",
+            "0.12.37", "2026-12-21T01:00:00Z",
             listOf(
                 "Tool buttons (Pencil, Cut, Mute, Loop) in the playlist and piano roll are icons only now, without the names under them, so the windows above get a bit more height. Once a loop is set, its bars show beside the Loop icon.",
             ),
         ),
         Release(
-            "0.12.35", "2026-12-21T00:40:00Z",
+            "0.12.36", "2026-12-21T00:50:00Z",
+            listOf(
+                "See notes: the Play bar with the time and Copy notes no longer hides under the phone's navigation bar. Settings, the sound browser and effect windows also stop above it now.",
+            ),
+        ),
+        Release(
+            "0.12.35", "2026-12-21T00:30:00Z",
             listOf(
                 "Playlist bar numbers: tapping or sliding your finger along them now just moves the playhead there. It no longer sets a loop by accident.",
                 "To loop with your finger, tap Loop first (it says \"Drag bars\"), then drag along the bar numbers. Tap Loop again to cancel or to stop looping. Hold Loop to type the start and end bar.",
