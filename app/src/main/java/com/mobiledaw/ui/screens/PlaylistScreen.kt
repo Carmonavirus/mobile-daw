@@ -547,10 +547,13 @@ fun PlaylistScreen(vm: DawViewModel) {
                                 }
 
                                 if (down.position.y < g.header) {
-                                    // Bar numbers: a tap moves the playhead, a drag sideways selects
-                                    // the bars to loop (from where the finger went down to where it lifts).
+                                    // Bar numbers: a tap or a drag moves the playhead to the finger. Only
+                                    // after tapping Loop does a drag select the bars to loop instead
+                                    // (from where the finger went down to where it lifts).
+                                    val picking = vm.loopPicking
                                     var dragging = false
                                     var lifted = false
+                                    var seekStep = -1
                                     while (true) {
                                         val event = awaitPointerEvent()
                                         if (event.changes.count { it.pressed } > 1) break // pinch zoom
@@ -564,12 +567,21 @@ fun PlaylistScreen(vm: DawViewModel) {
                                         }
                                         if (dragging) {
                                             change.consume()
-                                            loopDrag = vm.loopRegionFor(tick, g.tickAt(change.position.x))
+                                            val at = g.tickAt(change.position.x).coerceAtLeast(0)
+                                            if (picking) {
+                                                loopDrag = vm.loopRegionFor(tick, at)
+                                            } else if (at / TICKS_PER_STEP != seekStep) {
+                                                // Follow the finger, one step at a time.
+                                                seekStep = at / TICKS_PER_STEP
+                                                vm.switchMode(PlayMode.SONG)
+                                                vm.seekToTick(seekStep * TICKS_PER_STEP)
+                                            }
                                         }
                                     }
                                     val selected = loopDrag
                                     loopDrag = null
-                                    if (lifted && dragging && selected != null) {
+                                    if (lifted && dragging && picking && selected != null) {
+                                        vm.loopPicking = false
                                         vm.setLoopRegion(selected.first, selected.last + 1)
                                     } else if (lifted && !dragging) {
                                         tap()
@@ -959,36 +971,51 @@ private fun PlaylistToolBar(vm: DawViewModel) {
 }
 
 /**
- * Shows the loop region's bars once one is selected (drag along the bar numbers with a finger).
- * Tap it to stop looping, or for a hint on dragging when there's no loop yet. Hold it for a small
+ * Shows the loop region's bars once one is selected. Tap it to stop looping, or (with no loop)
+ * to pick the bars by dragging along the bar numbers; tap again to cancel. Hold it for a small
  * panel where the first and last bar can be typed in.
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun LoopChip(vm: DawViewModel) {
     val region = vm.loopRegion
-    val on = region != null && vm.mode == PlayMode.SONG
-    val label = if (region == null) "Loop" else {
-        val first = region.first / TICKS_PER_BAR + 1
-        val last = region.last / TICKS_PER_BAR + 1
-        if (first == last) "Bar $first ×" else "$first–$last ×"
+    val picking = vm.loopPicking
+    val on = (region != null && vm.mode == PlayMode.SONG) || picking
+    val label = when {
+        picking -> "Drag bars"
+        region == null -> "Loop"
+        else -> {
+            val first = region.first / TICKS_PER_BAR + 1
+            val last = region.last / TICKS_PER_BAR + 1
+            if (first == last) "Bar $first ×" else "$first–$last ×"
+        }
     }
     var open by remember { mutableStateOf(false) }
-    var hint by remember { mutableStateOf(false) }
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     Box {
-        // Icon only, like the other tools; once a loop is set its bars sit beside the icon.
+        // Icon only, like the other tools; "Drag bars" or the loop's bars sit beside the icon when set.
         Row(
             Modifier
                 .clip(RoundedCornerShape(12.dp))
                 .background(if (on) DawColors.AccentSoft else DawColors.Chip)
                 .combinedClickable(
-                    onClick = { if (region != null) vm.clearLoopRegion() else hint = true },
+                    onClick = {
+                        when {
+                            picking -> vm.loopPicking = false
+                            region != null -> vm.clearLoopRegion()
+                            else -> vm.loopPicking = true
+                        }
+                    },
                     onLongClick = {
                         haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                        vm.loopPicking = false
                         open = true
                     },
-                    onClickLabel = if (region != null) "Stop looping" else "How to loop",
+                    onClickLabel = when {
+                        picking -> "Cancel loop pick"
+                        region != null -> "Stop looping"
+                        else -> "Pick loop bars"
+                    },
                     onLongClickLabel = "Type loop bars",
                 )
                 .semantics { contentDescription = label }
@@ -997,20 +1024,12 @@ private fun LoopChip(vm: DawViewModel) {
         ) {
             val tint = DawColors.Ink
             Canvas(Modifier.size(18.dp)) { drawLoop(if (on) DawColors.Accent else tint) }
-            if (region != null) {
+            if (region != null || picking) {
                 Text(label, fontSize = 11.sp, color = tint, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, modifier = Modifier.padding(start = 6.dp))
             }
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             LoopBarsPanel(vm, onClose = { open = false })
-        }
-        DropdownMenu(expanded = hint, onDismissRequest = { hint = false }) {
-            Text(
-                "Drag along the bar numbers with your finger to pick the bars to loop. Tap here again to stop looping. Hold here to type the start and end bar.",
-                fontSize = 13.sp,
-                color = DawColors.Ink,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp).widthIn(max = 260.dp),
-            )
         }
     }
 }
@@ -1060,7 +1079,7 @@ private fun LoopBarsPanel(vm: DawViewModel, onClose: () -> Unit) {
         }
         Spacer(Modifier.height(6.dp))
         Text(
-            "Both bars are included. Tapping Loop stops looping; drag along the bar numbers to pick bars with a finger.",
+            "Both bars are included. Or tap Loop, then drag along the bar numbers with a finger.",
             fontSize = 12.sp,
             color = DawColors.Muted,
         )
