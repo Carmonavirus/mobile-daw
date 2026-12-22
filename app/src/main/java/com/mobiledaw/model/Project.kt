@@ -66,6 +66,11 @@ data class Note(
 data class Channel(
     val id: Long,
     val name: String,
+    /**
+     * True when the user typed their own name. False (the default) means [name] follows the
+     * channel's sound: swapping the sound renames the channel to the new sound.
+     */
+    val customName: Boolean = false,
     val instrument: Instrument,
     val volume: Float = 0.8f,
     val pan: Float = 0f,
