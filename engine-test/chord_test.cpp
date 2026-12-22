@@ -2,6 +2,7 @@
 // Each chord note's fundamental is measured in a chord render and compared with the same note
 // rendered alone in the same context: a note that was dropped or choked loses almost all of its
 // energy. (Plucked models excite each note with noise, so the context has to match.)
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -86,6 +87,31 @@ static bool check(const char* name, const Setup& setup, const std::vector<int>& 
     return ok;
 }
 
+// Peak a chord reaches before the output clipper, at the app's default levels (channel 80 %,
+// master 70 %, note velocity 100). Rendered at 1/100 master so the clipper stays out of the
+// way, then scaled back. Over the clipper's knee (0.9) the chord gets squashed and sounds
+// crushed, which a piano in a DAW never does at default levels.
+static float chordPeak(const Setup& setup, const std::vector<int>& pitches) {
+    Core core;
+    core.setSampleRate(sr);
+    core.setBpm(120);
+    core.setChannelCount(1);
+    if (!setup(core)) return -1.0f;
+    core.setMasterVolume(0.007f);
+    std::vector<NoteEvent> ev;
+    for (int p : pitches) ev.push_back({0, 0, kTicksPerBeat * 4, p, 100.0f / 127.0f});
+    core.setSequence(ev, kTicksPerBeat * 64);
+    core.setPlaying(true);
+    std::vector<float> buf(512);
+    float peak = 0.0f;
+    for (int done = 0; done < sr * 2; done += 256) {
+        core.render(buf.data(), 256);
+        core.collectGarbage();
+        for (float x : buf) peak = std::max(peak, std::fabs(x) * 100.0f);
+    }
+    return peak;
+}
+
 int main(int argc, char** argv) {
     if (argc > 1) {
         std::ifstream in(argv[1], std::ios::binary);
@@ -158,6 +184,20 @@ int main(int argc, char** argv) {
         std::printf("Mono wavetable preset: %d of 4 notes sound (expected 1)\n", heard);
         ok &= heard == 1;
     }
-    std::printf(ok ? "PASS\n" : "FAIL (chord notes missing)\n");
+    // A SoundFont piano chord must stay under the output clipper at default levels.
+    for (auto& [name, setup] : instruments) {
+        if (name != "soundfont piano") continue;
+        const std::vector<std::pair<const char*, std::vector<int>>> chords = {
+            {"C4 alone", {60}}, {"Cmaj7", {60, 64, 67, 71}}, {"Am9 with bass", {45, 57, 60, 64, 67, 71}}};
+        for (auto& [label, pitches] : chords) {
+            const float peak = chordPeak(setup, pitches);
+            if (peak < 0.0f) { std::printf("Piano headroom %-14s skipped\n", label); continue; }
+            const bool clean = peak < 0.9f;
+            std::printf("Piano headroom %-14s peak %.2f (%.1f dBFS) %s\n", label, peak, 20 * std::log10(peak),
+                        clean ? "ok" : "CRUSHED by output clipper");
+            ok &= clean;
+        }
+    }
+    std::printf(ok ? "PASS\n" : "FAIL (chord notes missing or crushed)\n");
     return ok ? 0 : 1;
 }
