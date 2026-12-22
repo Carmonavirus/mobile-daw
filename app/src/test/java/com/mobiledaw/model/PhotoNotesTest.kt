@@ -167,6 +167,65 @@ class PhotoNotesTest {
         assertEquals(marcsExpected(), got)
     }
 
+    /**
+     * marc's second FL screenshot, redrawn: a sample browser with a column of white icons beside
+     * the roll, 12 notes that mostly start on half bars, beat lines darker than step lines. The
+     * icons set the row height before (every note read twice) and the pitch was a guess.
+     */
+    private val secondNotes = listOf(
+        "Db7" to (56 to 8), "B6" to (16 to 9), "B6" to (48 to 9), "A6" to (0 to 9), "A6" to (32 to 16),
+        "Ab6" to (24 to 9), "E6" to (8 to 16), "A5" to (32 to 32), "Ab5" to (0 to 32),
+        "B3" to (32 to 32), "A3" to (16 to 16), "Gb3" to (0 to 16),
+    )
+
+    private fun drawSecond(): Roll {
+        val w = 2340; val h = 1080; val x0 = 478; val rowH = 18.27f; val step = 14.35f
+        val px = IntArray(w * h) { rgb(22, 24, 23) }
+        fun rect(a: Int, t: Int, b: Int, bt: Int, c: Int) {
+            for (y in maxOf(0, t)..minOf(h - 1, bt)) for (x in maxOf(0, a)..minOf(w - 1, b)) px[y * w + x] = c
+        }
+        fun rowY(pitch: Int) = 135 + (85 - pitch) * rowH
+        for (s in 0..128) { val x = (x0 + s * step).toInt(); rect(x, 60, x, 960, if (s % 4 == 0) rgb(8, 10, 9) else rgb(17, 19, 18)) }
+        // The sample browser: a white icon on every line.
+        for (k in 0 until 36) rect(62, 60 + k * 26, 74, 72 + k * 26, rgb(230, 230, 230))
+        // The keyboard.
+        rect(390, 60, 474, 960, rgb(200, 200, 208))
+        for (p in 41..88) if (p % 12 in listOf(1, 3, 6, 8, 10)) rect(390, (rowY(p) - 9).toInt(), 445, (rowY(p) + 8).toInt(), rgb(30, 30, 32))
+        for ((name, at) in secondNotes) {
+            val y = rowY(PhotoNotes.flPitch(name)!!).toInt()
+            val a = (x0 + at.first * step).toInt(); val b = (x0 + (at.first + at.second) * step).toInt() - 1
+            rect(a, y - 8, b, y + 8, rgb(206, 201, 224))
+            for (g in 0 until 3) rect(a + 2 + g * 5, y - 4, a + 4 + g * 5, y + 4, rgb(120, 116, 135))
+        }
+        return Roll(w, h, px)
+    }
+
+    @Test
+    fun marcsSecondScreenshotPitchFromTheKeys() {
+        val roll = drawSecond()
+        assertEquals(0f, PhotoNotes.tiltDegrees(roll.px, roll.w, roll.h), 0.1f)
+        val scan = PhotoNotes.scan(roll.px, roll.w, roll.h)!!
+        val expected = secondNotes.map { (name, at) -> Triple(PhotoNotes.flPitch(name)!!, at.first * TICKS_PER_STEP, at.second * TICKS_PER_STEP) }.toSet()
+        assertEquals(1, scan.pitchClass)
+        assertEquals(expected, PhotoNotes.toNotes(scan, TICKS_PER_STEP).map { Triple(it.pitch, it.start, it.length) }.toSet())
+    }
+
+    @Test
+    fun namesOnTheEnlargedSheetSetTheOctave() {
+        val roll = drawSecond()
+        val scan = PhotoNotes.scan(roll.px, roll.w, roll.h)!!
+        val wrong = scan.copy(topPitch = scan.topPitch + 12)
+        val sheet = PhotoNotes.nameSheet(roll.px, roll.w, roll.h, wrong)!!
+        // Read back with every flat sign lost: the keyboard puts those right.
+        val words = sheet.rows.mapIndexed { i, row ->
+            val name = secondNotes.first { PhotoNotes.flPitch(it.first) == scan.pitchOf(row) }.first.replace("b", "")
+            PhotoWord(name, 24f, i * sheet.stripH + 28f, 90f, i * sheet.stripH + 56f)
+        }
+        val fixed = PhotoNotes.withNames(wrong, sheet, words)
+        assertEquals(85, fixed.topPitch)
+        assertTrue(fixed.pitchFromText)
+    }
+
     @Test
     fun flNoteNames() {
         assertEquals(60, PhotoNotes.flPitch("C5"))
