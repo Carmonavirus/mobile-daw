@@ -17,6 +17,12 @@ constexpr int kMacroVoices = 16;
 constexpr int kModelVoices = 20;
 constexpr int kFontVoices = 48;
 constexpr int kFontChannels = 8;
+// Level of a pitched SoundFont note (piano, strings...) against a drum hit. GM instrument
+// samples are recorded near full scale, so at the slot's +3 dB a single piano note already
+// peaked around -3 dBFS and a stacked chord went 4-8 dB over, straight into the output
+// clipper: chords sounded crushed. About -8 dB leaves room for a 6-note voicing at default
+// channel/master volume, the headroom a DAW gives a piano. Drum hits keep their level.
+constexpr float kFontPitchedLevel = 0.4f;
 }  // namespace
 
 SoundEngines::SoundEngines() {
@@ -225,6 +231,7 @@ void SoundEngines::noteOn(int slot, int pitch, float velocity, int64_t gateSampl
             if (root < 0) tsf_note_off(s.font, variant, key);  // retrigger a held note
             tsf_channel_set_presetindex(s.font, ch, variant);
             tsf_channel_set_tuning(s.font, ch, shift);
+            tsf_channel_set_volume(s.font, ch, root >= 0 ? 1.0f : kFontPitchedLevel);
             tsf_channel_note_on(s.font, ch, key, std::clamp(velocity, 0.01f, 1.0f));
             scheduleOff(s, key, gate);
             break;

@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.47", "2026-12-22T12:00:00Z",
+            listOf(
+                "Piano chords sound clean now. SoundFont instruments (Grand Piano, strings, pads...) played so loud that a single note was already near the top, so a chord overloaded the output and got squashed, which sounded crushed. Pitched SoundFont notes now play about 8 dB lower, leaving room for big chords like a DAW does. Drum hits keep their level. Turn the channel up if a lone melody feels quiet.",
+            ),
+        ),
+        Release(
             "0.12.46", "2026-12-21T19:30:00Z",
             listOf(
                 "FL Studio: one drag for the whole Channel rack. The plugin now has \"All channels\" at the top of the MIDI: drop it on FL's Channel rack and every channel arrives as its own FL channel, named after it, with its notes (drums too, each on its own channel). Songs with more than 16 channels get one file per 16. Update the plugin from Transfer by QR → Get the FL Studio plugin for the new row and for the dots in its tempo line showing properly on Windows.",
