@@ -13,6 +13,7 @@ project(MobileDawLink VERSION ${MDL_VERSION} LANGUAGES C CXX)
 
 option(MDL_PLUGIN "Build the plugin (needs JUCE, fetched automatically)" ON)
 option(MDL_CLI "Build the command line receiver used by the link test" ON)
+option(MDL_TESTS "Build the Photo Notes tests" ON)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -35,6 +36,14 @@ include(cmake/deps.cmake)
 add_library(mdl_link STATIC src/link/QrReceiver.cpp src/link/QrReceiver.h)
 target_include_directories(mdl_link PUBLIC src/link)
 target_link_libraries(mdl_link PUBLIC LibDataChannel::LibDataChannelStatic PRIVATE nlohmann_json::nlohmann_json)
+
+# Reads notes off a picture of a piano roll (plain C++, no JUCE).
+add_library(mdl_photo STATIC src/photo/PhotoReader.cpp src/photo/PhotoReader.h)
+target_include_directories(mdl_photo PUBLIC src/photo)
+if(MDL_TESTS)
+    add_executable(photo-reader-test tests/photo_reader_test.cpp)
+    target_link_libraries(photo-reader-test PRIVATE mdl_photo)
+endif()
 
 if(MDL_CLI)
     add_executable(mdl-receive tools/receive_cli.cpp)
