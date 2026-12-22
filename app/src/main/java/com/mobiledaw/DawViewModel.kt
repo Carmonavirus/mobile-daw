@@ -2105,6 +2105,10 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun chopAudioClip(id: Long) {
         val clip = project.audioClips.firstOrNull { it.id == id } ?: return
+        if (clip.reverse) {
+            chopReversedClip(clip)
+            return
+        }
         // This sound is already chopped on a channel: go back to that one, with its settings.
         chopChannelFor(clip.path)?.let { existing ->
             if (mode != PlayMode.PATTERN) switchMode(PlayMode.PATTERN)
@@ -2119,6 +2123,49 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         if (mode != PlayMode.PATTERN) switchMode(PlayMode.PATTERN)
         showPianoRoll()
         newChopChannel(clip.name, clip.path, a, if (b - a < 0.001f) 1f else b)
+    }
+
+    /**
+     * A reversed clip: the chop tool works on a new sound file holding the part the clip plays,
+     * backwards, so the waveform, the chops and their order all match what you hear. Chopping the
+     * same reversed part again goes back to that channel (matched by the file's bytes).
+     */
+    private fun chopReversedClip(clip: AudioClip) {
+        if (importingAudio) return
+        val source = kits.file(clip.path)
+        importingAudio = true
+        viewModelScope.launch {
+            val rel = try {
+                withContext(Dispatchers.IO) {
+                    val bytes = source.readBytes()
+                    val piece = if (clip.offset <= 0f && clip.seconds >= clip.sourceSeconds - 0.001f) bytes
+                    else com.mobiledaw.model.WavSlice.cut(bytes, clip.offset, clip.seconds)
+                    val back = piece?.let { com.mobiledaw.model.WavSlice.reversed(it) } ?: return@withContext null
+                    val base = clip.name.replace(Regex(" \\d+$"), "") + " reversed"
+                    val path = com.mobiledaw.export.ClipBounce.freePath(com.mobiledaw.model.AudioImport.DIR, base) { kits.file(it).exists() }
+                    kits.file(path).also { it.parentFile?.mkdirs() }.writeBytes(back)
+                    path
+                }
+            } catch (e: Exception) {
+                null
+            } finally {
+                importingAudio = false
+            }
+            if (rel == null) {
+                showAddedNotice("Couldn't chop this clip: its sound file couldn't be read.", ok = false)
+                return@launch
+            }
+            if (mode != PlayMode.PATTERN) switchMode(PlayMode.PATTERN)
+            showPianoRoll()
+            val existing = sameSoundChop(rel)
+            if (existing != null) {
+                runCatching { kits.file(rel).delete() }
+                openExistingChop(existing)
+            } else {
+                if (rackFull()) { runCatching { kits.file(rel).delete() }; return@launch }
+                newChopChannel(clip.name, rel)
+            }
+        }
     }
 
     /** The newest channel already chopping the sound at [path], if any. */
@@ -2386,7 +2433,14 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Plays the pattern from the start of repeat group [index]. */
+    /** The Chop panel's Play: always plays the chop pattern, even if the transport was on Song. */
+    fun toggleChopPlay() {
+        if (mode != PlayMode.PATTERN) switchMode(PlayMode.PATTERN)
+        togglePlay()
+    }
+
     fun playChopGroup(index: Int) {
+        if (mode != PlayMode.PATTERN) switchMode(PlayMode.PATTERN)
         val start = (index * chopSettings.groupBars * TICKS_PER_BAR)
         seekToTick(start)
         if (!playing) applyPlaying(true)

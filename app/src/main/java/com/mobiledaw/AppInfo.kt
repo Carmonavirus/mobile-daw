@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.51", "2026-12-22T17:30:00Z",
+            listOf(
+                "Chopping a reversed audio clip keeps it reversed. Chop this sample on a clip with Reverse on now chops the backwards sound you hear, so the waveform, the chops and every pad play reversed. The Chop panel's Play button also always plays your chops now, even when the transport was on Song (it used to play the playlist instead).",
+            ),
+        ),
+        Release(
             "0.12.50", "2026-12-22T16:00:00Z",
             listOf(
                 "Piano roll Photo reads FL screenshots properly now. Pale notes (like FL's lavender and white note colours) are found, the bars come out right (16 steps to a bar, so a 4-bar riff is 4 bars, not 16), two touching notes on the same key are split at the name FL writes on each one, and the keyboard, toolbar and playhead arrow no longer count as notes. On the phone, names like A♭6 are read even when the ♭ is missed now and then.",
