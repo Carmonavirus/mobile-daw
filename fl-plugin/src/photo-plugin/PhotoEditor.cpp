@@ -106,7 +106,7 @@ PhotoEditor::PhotoEditor(PhotoProcessor& p) : AudioProcessorEditor(p), processor
     flscript::install(flscript::folder());
 
     setResizable(true, true);
-    setResizeLimits(930, 480, 2400, 1600);
+    setResizeLimits(950, 480, 2400, 1600);
     setSize(1000, 680);
     refresh();
     say(model_.message.isNotEmpty() ? model_.message : juce::String("Click to add a note, drag to move it, drag its end to resize, right-click to delete."));
@@ -244,10 +244,10 @@ void PhotoEditor::resized() {
     place(tools, octaveUp_, 74);
     place(tools, semiDown_, 88, 4);
     place(tools, semiUp_, 88);
-    place(tools, half_, 56, 4);
-    place(tools, double_, 56);
+    place(tools, half_, 64, 4);
+    place(tools, double_, 64);
     place(tools, fit_, 34, 4);
-    showPicture_.setBounds(tools.removeFromLeft(80));
+    showPicture_.setBounds(tools.removeFromLeft(92));
 
     auto bottom = r.removeFromBottom(40);
     copy_.setBounds(bottom.removeFromRight(130));

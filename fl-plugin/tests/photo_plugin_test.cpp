@@ -127,7 +127,7 @@ int main(int argc, char** argv) {
     auto& editor = dynamic_cast<PhotoEditor&>(*window);
     auto& model = processor.model;
     auto& roll = editor.roll();
-    layout(editor, 930, 480);
+    layout(editor, 950, 480);
     layout(editor, 1000, 680);
     layout(editor, 1800, 1100);
     editor.setSize(1000, 680);
