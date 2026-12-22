@@ -146,7 +146,7 @@ fun ChopPanel(vm: DawViewModel, modifier: Modifier = Modifier) {
 
             // Generate + play.
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                PlayButton(vm.playing, vm::togglePlay, diameter = 40.dp)
+                PlayButton(vm.playing, vm::toggleChopPlay, diameter = 40.dp)
                 Spacer(Modifier.width(12.dp))
                 Box(
                     Modifier

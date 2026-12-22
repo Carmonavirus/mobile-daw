@@ -56,4 +56,16 @@ class WavSliceTest {
         assertNull(WavSlice.cut(wav(1000), 1.5f, 0.2f))
         assertNull(WavSlice.cut(ByteArray(40), 0f, 1f))
     }
+
+    @Test
+    fun reversedPlaysTheFramesBackwards() {
+        val src = WavSlice.cut(wav(1000), 0.25f, 0.5f)!!
+        val back = WavSlice.reversed(src)!!
+        val f = WavSlice.format(back)!!
+        assertEquals(500, f.frames)
+        assertEquals(749 to -749, frame(back, f, 0))
+        assertEquals(250 to -250, frame(back, f, 499))
+        assertArrayEquals(src, WavSlice.reversed(back))
+        assertNull(WavSlice.reversed(ByteArray(40)))
+    }
 }

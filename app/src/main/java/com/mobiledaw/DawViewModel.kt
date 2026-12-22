@@ -587,6 +587,13 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
     val selectedChannel: Channel?
         get() = project.channels.firstOrNull { it.id == selectedChannelId }
 
+    // Declared before init {}: syncEngine reads it.
+    /**
+     * While the Chop panel's Play is on, the chop channel plays alone: every other channel in the
+     * pattern is silent (and the playlist doesn't play). Ends on Stop/Pause or any other Play.
+     */
+    private var chopAudition: Long? = null
+
     init {
         syncEngine()
         startAudioDevices()
@@ -760,7 +767,10 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
             // sampler, like kit sounds, so every drum has the same channel settings.
             val path = soundPath(c)
             val engineInstrument = if (path != null) Instrument.SAMPLE.id else c.instrument.id
-            NativeEngine.setChannel(i, engineInstrument, c.volume, c.pan, c.mute, c.solo)
+            // Chop panel Play: only the chopped sample sounds.
+            val audition = chopAudition
+            if (audition != null) NativeEngine.setChannel(i, engineInstrument, c.volume, c.pan, c.id != audition, false)
+            else NativeEngine.setChannel(i, engineInstrument, c.volume, c.pan, c.mute, c.solo)
             NativeEngine.setChannelClip(i, false)
             // The sampler plays a recording at its own pitch on C4. A single SoundFont drum hit is
             // recorded on its own key (e.g. 42 for a closed hat), which is also where its steps and
@@ -835,6 +845,11 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
     // ---------------------------------------------------------------- transport
 
     fun togglePlay() {
+        endChopAudition()
+        togglePlayNow()
+    }
+
+    private fun togglePlayNow() {
         stopLatencyTest()
         when {
             takeState != TakeState.IDLE -> stopTake()
@@ -997,6 +1012,7 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
     private fun applyPlaying(value: Boolean) {
         if (value && !playing && !ensureAudio()) return
         playing = value
+        if (!value) endChopAudition()
         NativeEngine.setPlaying(value)
         visualDelay.clear()
         if (value) {
@@ -2136,6 +2152,10 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun chopAudioClip(id: Long) {
         val clip = project.audioClips.firstOrNull { it.id == id } ?: return
+        if (clip.reverse) {
+            chopReversedClip(clip)
+            return
+        }
         // This sound is already chopped on a channel: go back to that one, with its settings.
         chopChannelFor(clip.path)?.let { existing ->
             if (mode != PlayMode.PATTERN) switchMode(PlayMode.PATTERN)
@@ -2150,6 +2170,49 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         if (mode != PlayMode.PATTERN) switchMode(PlayMode.PATTERN)
         showPianoRoll()
         newChopChannel(clip.name, clip.path, a, if (b - a < 0.001f) 1f else b)
+    }
+
+    /**
+     * A reversed clip: the chop tool works on a new sound file holding the part the clip plays,
+     * backwards, so the waveform, the chops and their order all match what you hear. Chopping the
+     * same reversed part again goes back to that channel (matched by the file's bytes).
+     */
+    private fun chopReversedClip(clip: AudioClip) {
+        if (importingAudio) return
+        val source = kits.file(clip.path)
+        importingAudio = true
+        viewModelScope.launch {
+            val rel = try {
+                withContext(Dispatchers.IO) {
+                    val bytes = source.readBytes()
+                    val piece = if (clip.offset <= 0f && clip.seconds >= clip.sourceSeconds - 0.001f) bytes
+                    else com.mobiledaw.model.WavSlice.cut(bytes, clip.offset, clip.seconds)
+                    val back = piece?.let { com.mobiledaw.model.WavSlice.reversed(it) } ?: return@withContext null
+                    val base = clip.name.replace(Regex(" \\d+$"), "") + " reversed"
+                    val path = com.mobiledaw.export.ClipBounce.freePath(com.mobiledaw.model.AudioImport.DIR, base) { kits.file(it).exists() }
+                    kits.file(path).also { it.parentFile?.mkdirs() }.writeBytes(back)
+                    path
+                }
+            } catch (e: Exception) {
+                null
+            } finally {
+                importingAudio = false
+            }
+            if (rel == null) {
+                showAddedNotice("Couldn't chop this clip: its sound file couldn't be read.", ok = false)
+                return@launch
+            }
+            if (mode != PlayMode.PATTERN) switchMode(PlayMode.PATTERN)
+            showPianoRoll()
+            val existing = sameSoundChop(rel)
+            if (existing != null) {
+                runCatching { kits.file(rel).delete() }
+                openExistingChop(existing)
+            } else {
+                if (rackFull()) { runCatching { kits.file(rel).delete() }; return@launch }
+                newChopChannel(clip.name, rel)
+            }
+        }
     }
 
     /** The newest channel already chopping the sound at [path], if any. */
@@ -2354,6 +2417,7 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
     /** Keep = leave the chops in the pattern; otherwise put back what was there. */
     fun closeChopGen(keep: Boolean, closePanel: Boolean = true) {
         if (closePanel) chopOpen = false
+        endChopAudition()
         val s = chopGen ?: return
         chopGen = null
         val edit = chopEdit
@@ -2417,7 +2481,34 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Plays the pattern from the start of repeat group [index]. */
+    private fun startChopAudition() {
+        val id = chopChannel?.id ?: return
+        if (mode != PlayMode.PATTERN) switchMode(PlayMode.PATTERN)
+        if (chopAudition != id) {
+            chopAudition = id
+            syncEngine()
+        }
+    }
+
+    private fun endChopAudition() {
+        if (chopAudition == null) return
+        chopAudition = null
+        syncEngine()
+    }
+
+    /** The Chop panel's Play: plays only the chopped sample's notes, nothing else. */
+    fun toggleChopPlay() {
+        if (playing) {
+            togglePlayNow()
+            endChopAudition()
+            return
+        }
+        startChopAudition()
+        togglePlayNow()
+    }
+
     fun playChopGroup(index: Int) {
+        startChopAudition()
         val start = (index * chopSettings.groupBars * TICKS_PER_BAR)
         seekToTick(start)
         if (!playing) applyPlaying(true)

@@ -64,6 +64,22 @@ object WavSlice {
         return out.array()
     }
 
+    /**
+     * The same .wav played backwards: the frames of the "data" chunk in reverse order, each frame's
+     * bytes (every channel) kept as they are. Null when the file can't be read.
+     */
+    fun reversed(bytes: ByteArray): ByteArray? {
+        val f = format(bytes) ?: return null
+        val out = bytes.copyOf()
+        val n = f.frames
+        val fb = f.frameBytes
+        for (i in 0 until n) {
+            val from = f.dataStart + (n - 1 - i) * fb
+            bytes.copyInto(out, f.dataStart + i * fb, from, from + fb)
+        }
+        return out
+    }
+
     /** The whole "fmt " chunk (header + body + pad byte), copied as it is. */
     private fun fmtChunk(bytes: ByteArray): ByteArray? {
         val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
