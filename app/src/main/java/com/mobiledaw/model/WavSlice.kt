@@ -74,7 +74,8 @@ object WavSlice {
         val n = f.frames
         val fb = f.frameBytes
         for (i in 0 until n) {
-            System.arraycopy(bytes, f.dataStart + (n - 1 - i) * fb, out, f.dataStart + i * fb, fb)
+            val from = f.dataStart + (n - 1 - i) * fb
+            bytes.copyInto(out, f.dataStart + i * fb, from, from + fb)
         }
         return out
     }
