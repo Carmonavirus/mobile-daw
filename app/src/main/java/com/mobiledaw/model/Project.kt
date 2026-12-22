@@ -66,11 +66,6 @@ data class Note(
 data class Channel(
     val id: Long,
     val name: String,
-    /**
-     * True when the user typed their own name. False (the default) means [name] follows the
-     * channel's sound: swapping the sound renames the channel to the new sound.
-     */
-    val customName: Boolean = false,
     val instrument: Instrument,
     val volume: Float = 0.8f,
     val pan: Float = 0f,
@@ -127,6 +122,11 @@ data class Channel(
     val chopTo: Float = 1f,
     /** Sample chop: the Chop panel's settings for this channel, restored when it's opened again. */
     val chopSettings: ChopSettings? = null,
+    /**
+     * True when the user typed their own name. False (the default) means [name] follows the
+     * channel's sound: swapping the sound renames the channel to the new sound.
+     */
+    val customName: Boolean = false,
 )
 
 /** True for a sampler channel cut into chops. */
