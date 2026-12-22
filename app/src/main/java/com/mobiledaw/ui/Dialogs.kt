@@ -66,23 +66,62 @@ internal fun DawDialog(onDismiss: () -> Unit, title: String, content: @Composabl
 @Composable
 fun RenameChannelDialog(vm: DawViewModel, channelId: Long, onDismiss: () -> Unit) {
     val channel = vm.project.channels.firstOrNull { it.id == channelId } ?: return
-    var name by remember { mutableStateOf(channel.name) }
+    val original = vm.originalName(channel)
+    var keepOriginal by remember { mutableStateOf(!channel.customName) }
+    var name by remember { mutableStateOf(if (channel.customName) channel.name else original) }
     DawDialog(onDismiss, "Rename channel") {
+        SoundNameCheckbox(keepOriginal) {
+            keepOriginal = it
+            if (it) name = original
+        }
+        Spacer(Modifier.height(6.dp))
         OutlinedTextField(
             value = name,
-            onValueChange = { name = it },
+            onValueChange = {
+                name = it
+                // Typing a name of your own switches to a custom name.
+                keepOriginal = false
+            },
             singleLine = true,
-            label = { Text("Name") },
+            label = { Text(if (keepOriginal) "Name (from the sound)" else "Custom name") },
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextAction("Cancel", onClick = onDismiss)
             TextAction("Rename", strong = true) {
-                val clean = name.trim()
-                if (clean.isNotEmpty()) vm.updateChannel(channelId) { it.copy(name = clean) }
+                vm.setChannelName(channelId, name, custom = !keepOriginal)
                 onDismiss()
             }
+        }
+    }
+}
+
+/**
+ * "Keep the sound's original name": ticked, the channel is named after its sound and follows it
+ * when the sound is swapped; unticked, the channel keeps a name of your own.
+ */
+@Composable
+fun SoundNameCheckbox(keepOriginal: Boolean, modifier: Modifier = Modifier, onChange: (Boolean) -> Unit) {
+    Row(
+        modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable { onChange(!keepOriginal) }
+            .padding(end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        androidx.compose.material3.Checkbox(
+            checked = keepOriginal,
+            onCheckedChange = onChange,
+            colors = androidx.compose.material3.CheckboxDefaults.colors(checkedColor = DawColors.Note, checkmarkColor = DawColors.OnNote),
+        )
+        Column {
+            Text("Keep the sound's original name", fontSize = 14.sp, color = DawColors.Ink)
+            Text(
+                if (keepOriginal) "The name changes when you swap the sound." else "Using a custom name.",
+                fontSize = 11.sp,
+                color = DawColors.Muted,
+            )
         }
     }
 }

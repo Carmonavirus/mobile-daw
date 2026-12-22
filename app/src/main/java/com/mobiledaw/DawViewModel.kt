@@ -1701,8 +1701,13 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setChannelSound(channelId: Long, sound: KitLibrary.Sound) {
-        // Keep the name the user gave the channel; the rack shows the sound's file name beside it.
-        updateChannel(channelId) { it.copy(instrument = Instrument.SAMPLE, sample = sound.path) }
+        // The name follows the new sound unless the user gave the channel their own name.
+        updateChannel(channelId) {
+            it.copy(
+                instrument = Instrument.SAMPLE, sample = sound.path,
+                name = if (it.customName) it.name else shortName(sound.name),
+            )
+        }
         project.channels.firstOrNull { it.id == channelId }?.let { preview(it) }
     }
 
@@ -1816,13 +1821,39 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
                     selectedChannelId = id
                     announceAdded(choice.name)
                 } else {
-                    // Keep the channel's own name, as with kit sounds.
+                    // The name follows the new sound unless the user gave the channel their own name.
                     updateChannel(channelId) {
-                        it.copy(instrument = choice.instrument, variant = choice.variant, source = choice.source, pitch = choice.pitch, sample = null, plaits = null)
+                        it.copy(
+                            instrument = choice.instrument, variant = choice.variant, source = choice.source, pitch = choice.pitch, sample = null, plaits = null,
+                            name = if (it.customName) it.name else choice.name,
+                        )
                     }
                     project.channels.firstOrNull { it.id == channelId }?.let { preview(it) }
                 }
             }
+        }
+    }
+
+    /**
+     * The name a channel gets from its sound alone (what "Keep the sound's name" shows): the
+     * sample's file name, the preset or drum hit, else the instrument.
+     */
+    fun originalName(c: Channel): String {
+        val file = c.sample?.substringAfterLast('/')?.substringBeforeLast('.')
+        if (c.instrument == Instrument.SAMPLE && file != null) return shortName(file)
+        if (c.instrument == Instrument.SOUNDFONT) {
+            c.pitch?.let { com.mobiledaw.sound.SoundFontLibrary.GM_DRUMS[it] }?.let { return it }
+            val source = c.source ?: com.mobiledaw.sound.SoundFontLibrary.BUILTIN
+            sounds.soundFonts.presets(source).firstOrNull { it.index == c.variant }?.name?.let { return it }
+        }
+        return soundLabelNow(c) ?: c.instrument.label
+    }
+
+    /** Renames a channel: [custom] keeps [name] through sound swaps, else it goes back to its sound's name. */
+    fun setChannelName(channelId: Long, name: String, custom: Boolean) {
+        updateChannel(channelId) {
+            if (custom) it.copy(name = name.trim().ifEmpty { it.name }, customName = true)
+            else it.copy(name = originalName(it), customName = false)
         }
     }
 

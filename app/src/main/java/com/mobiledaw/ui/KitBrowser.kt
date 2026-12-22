@@ -111,6 +111,13 @@ fun KitPicker(
             }
             TextAction("Done", strong = true, onClick = onDismiss)
         }
+        // Swapping: the channel's name follows the sound unless you untick this for a name of your own.
+        if (replacing != null) {
+            SoundNameCheckbox(!replacing.customName, Modifier.padding(horizontal = 6.dp)) { keep ->
+                if (keep) vm.setChannelName(replacing.id, replacing.name, custom = false)
+                else vm.updateChannel(replacing.id) { it.copy(customName = true) }
+            }
+        }
 
         // Adding: the app's own built-in sounds first, one tap each.
         if (replacing == null) {
