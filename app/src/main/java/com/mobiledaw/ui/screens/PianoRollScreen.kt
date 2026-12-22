@@ -161,6 +161,8 @@ fun PianoRollScreen(vm: DawViewModel, showPatternBar: Boolean = true) {
             return@Column
         }
 
+        if (vm.photoNotesOpen) com.mobiledaw.ui.PhotoNotesDialog(vm) { vm.photoNotesOpen = false }
+
         // One compact row: grid size (dropdown), note labels and the Chords button.
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp),
@@ -187,6 +189,8 @@ fun PianoRollScreen(vm: DawViewModel, showPatternBar: Boolean = true) {
             }
             DawChip("Chords", selected = false, dotColor = DawColors.Note) { vm.openChordGen() }
             DawChip("Chop", selected = false, dotColor = DawColors.Note) { vm.openChopGen() }
+            // Photo: read the notes off a picture of a piano roll (FL Studio on a video, a screenshot).
+            DawChip("Photo", selected = false, dotColor = DawColors.Note) { vm.openPhotoNotes() }
             // Copy to next bars: repeat the bars holding the notes into the empty bars after them.
             DawChip("Copy to next bars", selected = false, dotColor = null) { vm.copyToNextBars() }
             // Copy this sound's notes, then pick another sound above and Paste.

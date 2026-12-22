@@ -2646,6 +2646,35 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         showPianoNotice("$used copied into $into$grew")
     }
 
+    /** Piano roll → Photo: the window that reads notes off a picture of a piano roll. */
+    var photoNotesOpen by mutableStateOf(false)
+
+    fun openPhotoNotes() {
+        if (selectedChannel == null) return
+        photoNotesOpen = true
+    }
+
+    /**
+     * Puts the notes read off a photo into the selected sound's pattern, from bar 1 ([replace]:
+     * instead of its notes, otherwise beside them). Grows the pattern to fit. One undo step.
+     */
+    fun addPhotoNotes(notes: List<Note>, replace: Boolean) {
+        val ch = selectedChannel ?: return
+        if (notes.isEmpty()) return
+        val pat = selectedPattern
+        val end = notes.maxOf { it.start + it.length }
+        val bars = maxOf(pat.bars, (end + TICKS_PER_BAR - 1) / TICKS_PER_BAR).coerceAtMost(com.mobiledaw.model.MAX_BARS)
+        val limit = bars * TICKS_PER_BAR
+        val fitted = notes.filter { it.start < limit }.map { it.copy(length = minOf(it.length, limit - it.start)) }
+        val kept = if (replace) emptyList() else pat.notesFor(ch.id).filter { old -> fitted.none { it.start == old.start && it.pitch == old.pitch } }
+        if (mode != PlayMode.PATTERN) switchMode(PlayMode.PATTERN)
+        pianoCheckpoint(ch.id)
+        updatePattern(selectedPatternId) { p -> p.copy(bars = bars, notes = p.notes + (ch.id to (kept + fitted).sortedBy { it.start })) }
+        pianoSealTop()
+        photoNotesOpen = false
+        showPianoNotice("${fitted.size} note${if (fitted.size == 1) "" else "s"} added from the photo. Undo takes them back.")
+    }
+
     // ---------------------------------------------------------------- piano roll undo / redo
 
     /** One piano-roll edit: a channel's notes (and the pattern length) before and after it. */

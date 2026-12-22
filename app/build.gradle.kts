@@ -101,6 +101,8 @@ dependencies {
     implementation(libs.play.services.auth)
     // Transfer by QR: Play services' QR scanner (no camera permission needed).
     implementation(libs.play.services.code.scanner)
+    // Notes from photo: reads FL's note names and bar numbers (Play services' text reader, model via Play).
+    implementation(libs.play.services.mlkit.text)
     testImplementation(libs.junit)
 }
 

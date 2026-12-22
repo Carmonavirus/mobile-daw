@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.49", "2026-12-22T13:30:00Z",
+            listOf(
+                "New in the piano roll: Photo. Take a picture of a piano roll, like FL Studio paused on a YouTube video (or pick a screenshot), and its notes land in this sound's piano roll. The picture is straightened for you, and what was read is drawn on top so you can check it: tap a note to leave it out, nudge the pitch or octave, drag bar markers 1 and 2 onto the picture's bar lines if the timing is off, and pick the snap. On the phone it also reads FL's note names (C5…) and bar numbers for the exact pitch and timing. One Undo takes it all back.",
+            ),
+        ),
+        Release(
             "0.12.48", "2026-12-22T13:00:00Z",
             listOf(
                 "Piano chords sound clean now. SoundFont instruments (Grand Piano, strings, pads...) played so loud that a single note was already near the top, so a chord overloaded the output and got squashed, which sounded crushed. Pitched SoundFont notes now play about 8 dB lower, leaving room for big chords like a DAW does. Drum hits keep their level. Turn the channel up if a lone melody feels quiet.",

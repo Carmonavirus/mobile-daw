@@ -4,4 +4,6 @@
     <cache-path name="exports" path="exports/" />
     <!-- Settings → Update: the downloaded APK handed to Android's installer. -->
     <cache-path name="updates" path="updates/" />
+    <!-- Piano roll → Photo: the camera writes the picture here. -->
+    <cache-path name="photos" path="photos/" />
 </paths>
