@@ -95,7 +95,8 @@ jobs:
   mac:
     needs: changes
     if: needs.changes.outputs.plugin == 'true' || github.event_name == 'workflow_dispatch'
-    runs-on: macos-latest
+    # Intel: GitHub's arm64 Macs are often too busy to start the job. The build covers both anyway.
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - name: Build VST3 + AU + Standalone (Apple silicon and Intel)
@@ -137,6 +138,8 @@ jobs:
   # One always-current set of installers on the "fl-plugin-build" release (the phone app links there).
   publish:
     needs: [plugin-test, windows, mac]
+    # "cancelled" is GitHub having no Mac free: Windows still goes out, the Mac package stays as it was.
+    if: always() && needs.plugin-test.result == 'success' && needs.windows.result == 'success' && (needs.mac.result == 'success' || needs.mac.result == 'cancelled')
     runs-on: ubuntu-latest
     concurrency: publish-fl-plugin
     permissions:
@@ -152,7 +155,13 @@ jobs:
         run: |
           set -x
           tag=fl-plugin-build
-          files="Mobile-DAW-Link-Setup-Windows.exe Mobile-DAW-Link-VST3-Windows.zip Mobile-DAW-Link-Mac.pkg"
+          files="Mobile-DAW-Link-Setup-Windows.exe Mobile-DAW-Link-VST3-Windows.zip "
+          mac_note=""
+          if [ -f Mobile-DAW-Link-Mac.pkg ]; then
+            files="$files Mobile-DAW-Link-Mac.pkg"
+          else
+            mac_note="The Mac package is still the previous version: GitHub had no Mac free for this build."
+          fi
           notes=$(printf '%s\n' \
             "Two FL Studio plugins in one installer:" \
             "- Mobile DAW Link receives songs from Mobile DAW on your phone." \
@@ -163,6 +172,7 @@ jobs:
             "Link, on the phone: Projects > Transfer by QR > This phone > FL Studio, and scan the code." \
             "Photo Notes: add a picture, fix the notes, press Copy for FL, then in the piano roll of the channel you want: Tools > Scripting > Paste photo notes." \
             "" \
+            "$mac_note" \
             "Built from ${GITHUB_REF_NAME} at ${GITHUB_SHA::7}. Updated automatically.")
           if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$tag" $files --clobber -R "$GITHUB_REPOSITORY"
