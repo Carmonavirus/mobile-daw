@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include "MacroVoice.h"
 #include "DawCore.h"
 #include "SoundEngines.h"
 #include "Synth.h"
@@ -133,6 +134,12 @@ EXPORT void ne_setChannelEngine(int slot, int instrument, int variant, int bank)
     core().engines().setChannel(slot, instrument, variant, bank);
 }
 EXPORT void ne_setChannelDrumKey(int slot, int key) { core().engines().setDrumKey(slot, key); }
+EXPORT void ne_setMacroPatch(int slot, const float* values, int n) { core().engines().setMacroPatch(slot, values, n); }
+EXPORT int ne_macroPresetPatch(int index) {
+    std::vector<float> v(daw::kMacroPatchSize);
+    daw::MacroVoice::presetPatch(index).toFloats(v.data());
+    return resultFloats(v);
+}
 EXPORT int ne_loadSoundFont(const void* data, int size) { return core().engines().loadSoundFont(data, size); }
 // "bank|program|name" per preset, one per line.
 EXPORT int ne_soundFontPresets(int bank) {

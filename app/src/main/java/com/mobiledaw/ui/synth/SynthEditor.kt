@@ -552,7 +552,7 @@ private fun EnvelopeGraph(patch: SynthPatch, prefix: String) {
 
 /** Two octaves of keys; press and hold to play. */
 @Composable
-private fun Keyboard(startOctave: Int, onNote: (Int, Boolean) -> Unit) {
+internal fun Keyboard(startOctave: Int, onNote: (Int, Boolean) -> Unit) {
     var octave by remember(startOctave) { mutableIntStateOf(startOctave) }
     val base = (octave + 1) * 12
     val whites = (base..base + 24).filter { !isBlackKey(it) }

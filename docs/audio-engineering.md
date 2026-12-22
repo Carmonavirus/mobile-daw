@@ -67,6 +67,9 @@ Existing effects, as references:
 | Clip stretch | `ClipStretch.*` | Offline pitch/time (not a mixer effect) |
 | Delay | `Delay.*` | Crossfaded read heads for time changes, filters + ADAA saturation inside a feedback loop, ducking |
 | Reverb | `Reverb.*` | FDN with Hadamard mixing, per-sample ramped line lengths, frequency-dependent decay |
+| Tape (Airwindows ToTape6) | `AirTape.*` | Porting a third-party algorithm: keep its per-sample maths, wrap it in our contract (glides, oversampling, flushes, fixed seeds), drop output dither |
+| Console (Airwindows Channel9) | `AirConsole.*` | 8x oversampling for a hard slew-clamp corner; a stepped choice (desk voicing) that glides its numbers instead of jumping |
+| Shared | `Oversampler.h` | Polyphase Kaiser up/down sampler (any factor) for wrapping per-sample curves |
 | Shared | `Denormal.h` | `flushDenormal()` for recursive state, once per block |
 | Shared | `SpaceDsp.h` | `Glide`, TPT `Svf` (per-sample denormal snap), Hermite `Ring` (flushes on write), mix law |
 
@@ -195,6 +198,24 @@ threshold -36..0 dB, post -36..+12 dB, defaults 0 / -6 / 0.
 - Auto gain: compensate level by the curve's small-signal gain so Drive changes tone, not
   volume. Mix knob for parallel saturation.
 
+### Airwindows ports (Tape, Console)
+Built (`AirTape`, type 7, from ToTape6; `AirConsole`, type 8, from Channel9; MIT, credits in
+THIRD_PARTY_NOTICES.md). Airwindows code computes coefficients once per block, adds 32-bit
+dither and anti-denormal noise, seeds randomness with `rand()` and never oversamples. Each of
+those fails the bench, so the ports keep the per-sample maths and change the wrapper:
+- Oversample (Tape 4x: 2x measured -43 dBc; Console 8x: its slew clamp is a hard corner, 4x
+  measured -55 dBc). Their sample-rate scaling (`overallscale`) uses the oversampled rate.
+  Channel9's slew limit is per sample, so it is divided by the factor to keep the same slopes.
+- Glide every knob per sample; a stepped choice (Console desk) glides its underlying numbers.
+- No dither or noise injection: flush state per block, and flush tiny outputs after the
+  down-sampler (a decaying tail can land in float's subnormal range there).
+- Fixed-seed random (Tape's flutter) so `reset()` matches a fresh unit.
+- Tape's head bump never fully settles in the original (its restraint stops short of zero);
+  a ~5 Hz leak lets the tail reach silence.
+- Run trig curves in float when state stays double: Tape went from 4.6% to 3.2% CPU.
+- Level: ToTape6's curve has pi/2 small-signal gain (+3.9 dB), so our default Output is -4 dB.
+- Console voicings are named by character, not by the brands Airwindows names them after.
+
 ### Delay
 Built (`Delay`, type 5). What each control is for, and how ours does it:
 - **Time**: synced note values (1/32..1 bar x straight / dotted 1.5 / triplet 2/3), worked out
@@ -300,7 +321,8 @@ Aim for **under 50% of a core in total** for a busy project, so the system never
 
 The CI number is one desktop core rendering 48 kHz stereo in real time; phones are 3-6x
 slower per core and throttle when hot. Measured today: EQ 0.1-0.2%, Soft Clipper ~1.3%,
-Pitch Correct ~1.8%, Key Detector ~0.1%, Delay ~0.4%, Reverb ~0.9%.
+Pitch Correct ~1.8%, Key Detector ~0.1%, Delay ~0.4%, Reverb ~0.9%, Tape ~3.2% (4x),
+Console ~3.5% (8x).
 
 Cheapening tips: compute coefficients per block or per glide step, not per sample; skip work
 when the input is silent and the tail has finished; use float for audio and double only for

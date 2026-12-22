@@ -56,6 +56,7 @@ struct Preset {
     bool aux;
     float gain = 1.0f;
 };
+static_assert(kModelCount == kMacroModelCount, "MacroVoice.h model count");
 
 // Names are ours; the sound comes from the model and its three macro controls.
 const Preset kPresets[] = {
@@ -88,6 +89,15 @@ const Preset kPresets[] = {
     {"Open hat|Drums|1|72", kHiHat, 0.5f, 0.55f, 0.7f, 0.5f, 0.5f, false},
 };
 constexpr int kPresetCount = sizeof(kPresets) / sizeof(kPresets[0]);
+
+// Per-model output trim so Level 1 (0 dB) is about the same loudness on every model: each one
+// peaks near -6 dBFS for a single note with every knob at 50% (measured over C2..C5 in
+// engine-test/airwindows_plaits_test.cpp). Without it, switching models on the Plaits screen
+// could jump 14 dB. Presets keep their exact old level (presetPatch divides by the trim).
+constexpr float kModelTrim[kModelCount] = {
+    1.0f, 0.568f, 0.575f, 1.07f, 0.795f, 0.624f, 0.730f, 0.663f, 0.570f, 0.520f,
+    0.368f, 0.498f, 0.376f, 0.400f, 0.278f, 1.027f, 0.195f, 0.547f, 0.367f, 0.481f,
+};
 
 }  // namespace
 
@@ -125,7 +135,7 @@ struct MacroVoice::Impl {
     float aux[plaits::kMaxBlockSize];
 
     int current = -1;
-    int preset = 0;
+    MacroPatch patch;
     float velocity = 1.0f;
     bool gate = false;
     bool rising = false;
@@ -182,24 +192,74 @@ const char* MacroVoice::presetInfo(int index) {
     return index >= 0 && index < kPresetCount ? kPresets[index].info : nullptr;
 }
 
+MacroPatch MacroVoice::presetPatch(int index) {
+    const Preset& pr = kPresets[std::clamp(index, 0, kPresetCount - 1)];
+    MacroPatch p;
+    p.model = pr.model;
+    p.harmonics = pr.harmonics;
+    p.timbre = pr.timbre;
+    p.morph = pr.morph;
+    p.decay = pr.decay;
+    p.colour = pr.colour;
+    p.aux = pr.aux;
+    p.level = pr.gain / kModelTrim[pr.model];
+    return p;
+}
+
+MacroPatch MacroPatch::fromFloats(const float* v) {
+    auto unit = [](float x) { return std::isfinite(x) ? std::clamp(x, 0.0f, 1.0f) : 0.5f; };
+    MacroPatch p;
+    p.model = std::clamp(static_cast<int>(std::lround(std::isfinite(v[0]) ? v[0] : 0.0f)), 0, kMacroModelCount - 1);
+    p.harmonics = unit(v[1]);
+    p.timbre = unit(v[2]);
+    p.morph = unit(v[3]);
+    p.decay = unit(v[4]);
+    p.colour = unit(v[5]);
+    p.aux = v[6] > 0.5f;
+    p.level = std::isfinite(v[7]) ? std::clamp(v[7], 0.0f, 4.0f) : 1.0f;
+    return p;
+}
+
+void MacroPatch::toFloats(float* v) const {
+    v[0] = static_cast<float>(model);
+    v[1] = harmonics;
+    v[2] = timbre;
+    v[3] = morph;
+    v[4] = decay;
+    v[5] = colour;
+    v[6] = aux ? 1.0f : 0.0f;
+    v[7] = level;
+}
+
 void MacroVoice::setSampleRate(int sampleRate) {
     // Plaits computes pitches for its hardware's 47.87 kHz clock; correct for ours.
     impl_->noteOffset = 12.0f * std::log2(plaits::kCorrectedSampleRate / static_cast<float>(sampleRate > 0 ? sampleRate : 48000));
 }
 
 void MacroVoice::start(int slotIndex, int preset, int note, float velocity, int64_t gateSamples) {
+    start(slotIndex, presetPatch(preset), note, velocity, gateSamples);
+}
+
+void MacroVoice::updatePatch(const MacroPatch& patch) {
+    const int model = impl_->patch.model;
+    impl_->patch = patch;
+    impl_->patch.model = model;
+}
+
+void MacroVoice::start(int slotIndex, const MacroPatch& patch, int note, float velocity, int64_t gateSamples) {
     auto& m = *impl_;
     active = true;
     slot = slotIndex;
     pitch = note;
     age = 0;
-    m.preset = std::clamp(preset, 0, kPresetCount - 1);
+    m.patch = patch;
+    m.patch.model = std::clamp(patch.model, 0, kModelCount - 1);
     m.velocity = std::clamp(velocity, 0.0f, 1.0f);
     m.gate = true;
     m.rising = true;
     m.gateLeft = std::max<int64_t>(gateSamples, 1);
     m.quietBlocks = 0;
-    const int model = kPresets[m.preset].model;
+    const int model = m.patch.model;
     if (model != m.current) {
         m.engines.get(model)->LoadUserData(nullptr);
         m.engines.get(model)->Reset();
@@ -215,7 +275,7 @@ void MacroVoice::render(float* dst, int frames) {
     auto& m = *impl_;
     if (!active) return;
     const size_t size = static_cast<size_t>(std::clamp(frames, 1, static_cast<int>(plaits::kMaxBlockSize)));
-    const Preset& pr = kPresets[m.preset];
+    const MacroPatch& pr = m.patch;
     plaits::Engine* e = m.engines.get(pr.model);
 
     if (m.rising) {
@@ -258,7 +318,7 @@ void MacroVoice::render(float* dst, int frames) {
     float peak = 0.0f;
     for (size_t i = 0; i < size; ++i) {
         const float s = std::isfinite(src[i]) ? src[i] : 0.0f;
-        dst[i] += s * pr.gain * 1.4f;
+        dst[i] += s * pr.level * kModelTrim[pr.model] * 1.4f;
         peak = std::max(peak, std::fabs(s));
     }
 

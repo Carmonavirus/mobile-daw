@@ -297,6 +297,7 @@ JNIEXPORT void JNICALL Java_com_mobiledaw_audio_NativeEngine_readKey(JNIEnv* env
 }  // extern "C"
 
 // ---------------------------------------------------------------------------- extra engines
+#include "MacroVoice.h"
 #include <android/asset_manager.h>
 #include <android/asset_manager_jni.h>
 
@@ -319,6 +320,26 @@ JNIEXPORT jfloatArray JNICALL Java_com_mobiledaw_audio_NativeEngine_renderSoundF
     if (out.empty()) return nullptr;
     jfloatArray result = env->NewFloatArray(static_cast<jsize>(out.size()));
     if (result != nullptr) env->SetFloatArrayRegion(result, 0, static_cast<jsize>(out.size()), out.data());
+    return result;
+}
+
+JNIEXPORT void JNICALL Java_com_mobiledaw_audio_NativeEngine_setMacroPatch(
+    JNIEnv* env, jobject, jint slot, jfloatArray values) {
+    float v[daw::kMacroPatchSize] = {};
+    int n = 0;
+    if (values != nullptr && env->GetArrayLength(values) >= daw::kMacroPatchSize) {
+        env->GetFloatArrayRegion(values, 0, daw::kMacroPatchSize, v);
+        n = daw::kMacroPatchSize;
+    }
+    engine()->core().engines().setMacroPatch(slot, v, n);
+}
+
+JNIEXPORT jfloatArray JNICALL Java_com_mobiledaw_audio_NativeEngine_macroPresetPatch(
+    JNIEnv* env, jobject, jint index) {
+    float v[daw::kMacroPatchSize];
+    daw::MacroVoice::presetPatch(index).toFloats(v);
+    jfloatArray result = env->NewFloatArray(daw::kMacroPatchSize);
+    if (result != nullptr) env->SetFloatArrayRegion(result, 0, daw::kMacroPatchSize, v);
     return result;
 }
 

@@ -53,6 +53,10 @@ jobs:
         run: |
           # Built by engine-test/build.sh in the first step. See docs/audio-engineering.md.
           cd engine-test && ./out/soundcheck
+      - name: Airwindows effects and Plaits synth test (head bump, drive, every model, live knobs)
+        run: |
+          # Built by engine-test/build.sh in the first step.
+          cd engine-test && ./out/airwindowsplaitstest
       - name: Reverb and Delay knob tests (RT60, echo timing, ping-pong, ducking)
         run: |
           # Built by engine-test/build.sh in the first step.

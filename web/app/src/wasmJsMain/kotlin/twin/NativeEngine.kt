@@ -75,6 +75,8 @@ object NativeEngine {
 
     fun setChannelEngine(slot: Int, instrument: Int, variant: Int, bank: Int) { Engine.call(BOTH, "ne_setChannelEngine", slot, instrument, variant, bank) }
     fun setChannelDrumKey(slot: Int, key: Int) { Engine.call(BOTH, "ne_setChannelDrumKey", slot, key) }
+    fun setMacroPatch(slot: Int, values: FloatArray?) { Engine.call(BOTH, "ne_setMacroPatch", slot, values ?: FloatArray(0)) }
+    fun macroPresetPatch(index: Int): FloatArray = Engine.resultFloats(Engine.call(PAGE, "ne_macroPresetPatch", index).toInt())
     fun loadSoundFontAsset(assets: android.content.res.AssetManager, name: String): Int {
         val bytes = com.mobiledaw.web.Assets.get(name) ?: return -1
         return Engine.call(BOTH, "ne_loadSoundFont", bytes).toInt()

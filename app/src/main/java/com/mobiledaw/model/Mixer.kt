@@ -28,6 +28,8 @@ enum class EffectType(val id: Int, val label: String, val blurb: String) {
     KEY(4, "Key Detector", "Listens and tells you which key the sound is in"),
     DELAY(5, "Delay", "Tape echoes in time with the song"),
     REVERB(6, "Reverb", "Put the sound in a room, plate or hall"),
+    TAPE(7, "Tape", "Warm tape saturation, head bump and flutter (Airwindows ToTape6)"),
+    CONSOLE(8, "Console", "Analog mixing desk colour and drive (Airwindows Channel9)"),
 }
 
 /** Band shapes. The id must match fx::BandType in app/src/main/cpp/fx/ParametricEq.h. */
@@ -199,6 +201,59 @@ data class ClipSettings(
         const val POST_MIN = -36f
         const val POST_MAX = 12f
     }
+}
+
+/**
+ * Tape settings (Airwindows ToTape6). Matches fx::TapeParam in app/src/main/cpp/fx/AirTape.h.
+ * Defaults are the original plugin's, except Head bump 30% and Output -4 dB: ToTape6's curve
+ * alone is about 4 dB louder than bypass, and the bump adds a few more in the lows.
+ */
+@Serializable
+data class TapeSettings(
+    /** dB into the tape, -12..+12: more = more saturation. */
+    val input: Float = 0f,
+    /** 0..1: rounds off harsh highs the way tape does. */
+    val soften: Float = 0.5f,
+    /** 0..1: the low-end lift tape heads give around 50-150 Hz. */
+    val headBump: Float = 0.3f,
+    /** 0..1: wandering pitch wobble of the tape transport. */
+    val flutter: Float = 0.5f,
+    /** dB out, -12..+12. */
+    val output: Float = -4f,
+    /** 0..1 dry/wet. */
+    val mix: Float = 1f,
+) {
+    fun toParams() = floatArrayOf(input, soften, headBump, flutter, output, mix)
+}
+
+/** Starting points for Tape, each a full setting. */
+enum class TapePreset(val label: String, val blurb: String, val settings: TapeSettings) {
+    SUBTLE("Subtle", "A touch of tape on anything: softer highs, a little weight", TapeSettings()),
+    WARM("Warm bus", "Rounder low end for drums or the whole mix", TapeSettings(input = 3f, soften = 0.6f, headBump = 0.45f, flutter = 0.3f, output = -6.5f)),
+    HOT("Hot tape", "Pushed hard: thick, compressed, saturated", TapeSettings(input = 9f, soften = 0.5f, headBump = 0.35f, flutter = 0.4f, output = -9f)),
+    WOBBLE("Lo-fi wobble", "Worn cassette: dark and drifting pitch", TapeSettings(input = 2f, soften = 1f, headBump = 0.5f, flutter = 1f, output = -6f)),
+    STEADY("No flutter", "Saturation and head bump without any pitch movement", TapeSettings(flutter = 0f)),
+}
+
+/** Channel9's five desk voicings, named by character. The order matches the C++ table. */
+enum class ConsoleVoice(val label: String, val blurb: String) {
+    WARM("Warm", "Thick, rich British-style desk"),
+    PUNCHY("Punchy", "Forward American-style desk"),
+    CLEAN("Clean", "Bright, open large-format desk"),
+    LOFI("Lo-fi", "Small tape portastudio, soft top end"),
+    GRITTY("Gritty", "Budget mixer, the most edge"),
+}
+
+/** Console settings (Airwindows Channel9). Matches fx::ConsoleParam in app/src/main/cpp/fx/AirConsole.h. */
+@Serializable
+data class ConsoleSettings(
+    val voice: ConsoleVoice = ConsoleVoice.WARM,
+    /** 0..1, shown as 0..200%: up to 100% fades in the saturation, past it the fatter curve. */
+    val drive: Float = 0.25f,
+    /** 0..1 output gain (1 = 0 dB). */
+    val output: Float = 1f,
+) {
+    fun toParams() = floatArrayOf(voice.ordinal.toFloat(), drive, output)
 }
 
 /** How much of the past the Key Detector listens to. */
@@ -378,6 +433,8 @@ data class Effect(
     val key: KeySettings? = null,
     val delay: DelaySettings? = null,
     val reverb: ReverbSettings? = null,
+    val tape: TapeSettings? = null,
+    val console: ConsoleSettings? = null,
 ) {
     fun params(project: Project): FloatArray = when (type) {
         EffectType.EQ -> (eq ?: EqSettings.flat()).toParams()
@@ -386,6 +443,8 @@ data class Effect(
         EffectType.KEY -> (key ?: KeySettings()).toParams()
         EffectType.DELAY -> (delay ?: DelaySettings()).toParams(project.bpm)
         EffectType.REVERB -> (reverb ?: ReverbSettings()).toParams()
+        EffectType.TAPE -> (tape ?: TapeSettings()).toParams()
+        EffectType.CONSOLE -> (console ?: ConsoleSettings()).toParams()
     }
 }
 

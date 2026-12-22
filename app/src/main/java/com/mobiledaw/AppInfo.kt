@@ -26,6 +26,13 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.47", "2026-12-22T12:30:00Z",
+            listOf(
+                "New mixer effects from Airwindows (free, MIT licence): Tape, a tape machine with Input drive, Soften, Head bump, Flutter, Output and Mix, plus presets from Subtle to Lo-fi wobble; and Console, analog desk colour with five desk voicings, Drive and Output. Add them from + Add effect on any mixer track, the master or a channel.",
+                "New: Plaits synth screen. Macro sounds (Plaits by Emilie Gillet) now have Edit synth in their channel settings: pick any of its 20 models (analog, FM, chords, strings, bells, drums and more) and shape it with Harmonics, Timbre, Morph, Decay, Colour, Level and its second output. Your edits are saved with the channel; Back to preset undoes them.",
+            ),
+        ),
+        Release(
             "0.12.46", "2026-12-21T19:30:00Z",
             listOf(
                 "FL Studio: one drag for the whole Channel rack. The plugin now has \"All channels\" at the top of the MIDI: drop it on FL's Channel rack and every channel arrives as its own FL channel, named after it, with its notes (drums too, each on its own channel). Songs with more than 16 channels get one file per 16. Update the plugin from Transfer by QR → Get the FL Studio plugin for the new row and for the dots in its tempo line showing properly on Windows.",
