@@ -587,6 +587,13 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
     val selectedChannel: Channel?
         get() = project.channels.firstOrNull { it.id == selectedChannelId }
 
+    // Declared before init {}: syncEngine reads it.
+    /**
+     * While the Chop panel's Play is on, the chop channel plays alone: every other channel in the
+     * pattern is silent (and the playlist doesn't play). Ends on Stop/Pause or any other Play.
+     */
+    private var chopAudition: Long? = null
+
     init {
         syncEngine()
         startAudioDevices()
@@ -760,7 +767,10 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
             // sampler, like kit sounds, so every drum has the same channel settings.
             val path = soundPath(c)
             val engineInstrument = if (path != null) Instrument.SAMPLE.id else c.instrument.id
-            NativeEngine.setChannel(i, engineInstrument, c.volume, c.pan, c.mute, c.solo)
+            // Chop panel Play: only the chopped sample sounds.
+            val audition = chopAudition
+            if (audition != null) NativeEngine.setChannel(i, engineInstrument, c.volume, c.pan, c.id != audition, false)
+            else NativeEngine.setChannel(i, engineInstrument, c.volume, c.pan, c.mute, c.solo)
             NativeEngine.setChannelClip(i, false)
             // The sampler plays a recording at its own pitch on C4. A single SoundFont drum hit is
             // recorded on its own key (e.g. 42 for a closed hat), which is also where its steps and
@@ -835,6 +845,11 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
     // ---------------------------------------------------------------- transport
 
     fun togglePlay() {
+        endChopAudition()
+        togglePlayNow()
+    }
+
+    private fun togglePlayNow() {
         stopLatencyTest()
         when {
             takeState != TakeState.IDLE -> stopTake()
@@ -997,6 +1012,7 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
     private fun applyPlaying(value: Boolean) {
         if (value && !playing && !ensureAudio()) return
         playing = value
+        if (!value) endChopAudition()
         NativeEngine.setPlaying(value)
         visualDelay.clear()
         if (value) {
@@ -2401,6 +2417,7 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
     /** Keep = leave the chops in the pattern; otherwise put back what was there. */
     fun closeChopGen(keep: Boolean, closePanel: Boolean = true) {
         if (closePanel) chopOpen = false
+        endChopAudition()
         val s = chopGen ?: return
         chopGen = null
         val edit = chopEdit
@@ -2464,14 +2481,34 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Plays the pattern from the start of repeat group [index]. */
-    /** The Chop panel's Play: always plays the chop pattern, even if the transport was on Song. */
-    fun toggleChopPlay() {
+    private fun startChopAudition() {
+        val id = chopChannel?.id ?: return
         if (mode != PlayMode.PATTERN) switchMode(PlayMode.PATTERN)
-        togglePlay()
+        if (chopAudition != id) {
+            chopAudition = id
+            syncEngine()
+        }
+    }
+
+    private fun endChopAudition() {
+        if (chopAudition == null) return
+        chopAudition = null
+        syncEngine()
+    }
+
+    /** The Chop panel's Play: plays only the chopped sample's notes, nothing else. */
+    fun toggleChopPlay() {
+        if (playing) {
+            togglePlayNow()
+            endChopAudition()
+            return
+        }
+        startChopAudition()
+        togglePlayNow()
     }
 
     fun playChopGroup(index: Int) {
-        if (mode != PlayMode.PATTERN) switchMode(PlayMode.PATTERN)
+        startChopAudition()
         val start = (index * chopSettings.groupBars * TICKS_PER_BAR)
         seekToTick(start)
         if (!playing) applyPlaying(true)
