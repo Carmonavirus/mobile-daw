@@ -75,8 +75,8 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-/** Longest side the photo is read at: plenty for note bars, quick to scan on a phone. */
-private const val WORK_SIDE = 1600
+/** Longest side the photo is read at: a phone screenshot keeps its full size, so tiny note names stay sharp. */
+private const val WORK_SIDE = 2400
 
 private val KeptColor = Color(0xFFFFC93C)
 private val LeftOutColor = Color(0xFFE0675A)
@@ -89,7 +89,7 @@ private class PhotoWork(val image: ImageBitmap, val px: IntArray, val w: Int, va
 private class PhotoRead(val tilt: Float, val straight: IntArray, val scan: PhotoScan?)
 
 private fun preparePhoto(bytes: ByteArray, quarterTurns: Int): PhotoWork? {
-    val src = decodePhoto(bytes, WORK_SIDE * 3 / 2) ?: return null
+    val src = decodePhoto(bytes, WORK_SIDE) ?: return null
     val s = min(1f, WORK_SIDE.toFloat() / max(src.width, src.height))
     val sw = (src.width * s).roundToInt().coerceAtLeast(1)
     val sh = (src.height * s).roundToInt().coerceAtLeast(1)
@@ -172,8 +172,12 @@ fun PhotoNotesDialog(vm: DawViewModel, onDismiss: () -> Unit) {
             val turned = words.map { it.turned(-tilt, w.w, w.h) }
             PhotoRead(tilt, straight, PhotoNotes.scan(straight, w.w, w.h, turned, noteColor, project.key, project.minor))
         }
+        // FL's note names are too small to read in the whole picture: read them again, enlarged.
+        val found = r.scan
+        val sheet = if (found != null) withContext(Dispatchers.Default) { PhotoNotes.nameSheet(r.straight, w.w, w.h, found) } else null
+        val names = if (sheet != null) readPhotoText(sheet.px, sheet.w, sheet.h) else emptyList()
         read = r
-        scan = r.scan
+        scan = if (found != null && sheet != null) PhotoNotes.withNames(found, sheet, names) else found
         transpose = 0
         busy = false
     }
@@ -477,7 +481,11 @@ private fun PhotoControls(
         Text(summary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = DawColors.Ink)
         if (scan != null && !busy) {
             Text(
-                (if (scan.pitchFromText) "Pitch read from the note names in the picture." else "Pitch guessed from the song's key: check it against the picture.") + " " +
+                when {
+                    scan.pitchFromText -> "Pitch read from the note names in the picture."
+                    scan.pitchClass != null -> "Pitch read from the piano keys in the picture. If it sounds too high or low, use −12 or +12."
+                    else -> "Pitch guessed from the song's key: check it against the picture."
+                } + " " +
                     (if (scan.barsFromText) "Bars from the bar numbers." else "Bars from the grid: drag markers 1 and 2 onto two bar lines if they're off.") +
                     " Tap a note to leave it out. FL Studio calls middle C \"C5\", this app \"C4\".",
                 fontSize = 12.sp,

@@ -8,8 +8,8 @@ import com.mobiledaw.model.PhotoWord
 
 /*
  * Web version of the Android file: the browser's picker (phones offer the camera there too),
- * Skia decodes the picture, and there's no text reader, so the notes' pitch is guessed from the
- * project's key and the bars from the grid lines.
+ * Skia decodes the picture, and there's no text reader, so the notes' pitch comes from the
+ * piano keys in the picture and the bars from the grid lines.
  */
 
 class PhotoPickers(val canTakePhoto: Boolean, val takePhoto: () -> Unit, val choosePicture: () -> Unit)
@@ -28,3 +28,5 @@ fun decodePhoto(bytes: ByteArray, maxSide: Int): ImageBitmap? =
     runCatching { org.jetbrains.skia.Image.makeFromEncoded(bytes).toComposeImageBitmap() }.getOrNull()
 
 suspend fun readPhotoText(image: ImageBitmap): List<PhotoWord> = emptyList()
+
+suspend fun readPhotoText(px: IntArray, w: Int, h: Int): List<PhotoWord> = emptyList()

@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.51", "2026-12-22T17:40:00Z",
+            listOf(
+                "Piano roll Photo gets the pitch and timing right on more pictures. Each row's note is now read from the black and white piano keys beside the roll, and FL's tiny note names are enlarged before reading them, so notes land on the right keys. A sample browser open beside the piano roll no longer throws the rows off, and bars come out right even when all the notes start on half bars.",
+            ),
+        ),
+        Release(
             "0.12.50", "2026-12-22T16:00:00Z",
             listOf(
                 "Piano roll Photo reads FL screenshots properly now. Pale notes (like FL's lavender and white note colours) are found, the bars come out right (16 steps to a bar, so a 4-bar riff is 4 bars, not 16), two touching notes on the same key are split at the name FL writes on each one, and the keyboard, toolbar and playhead arrow no longer count as notes. On the phone, names like A♭6 are read even when the ♭ is missed now and then.",

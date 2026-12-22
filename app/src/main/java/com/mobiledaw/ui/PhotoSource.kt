@@ -111,3 +111,7 @@ suspend fun readPhotoText(image: ImageBitmap): List<PhotoWord> = suspendCancella
         if (cont.isActive) cont.resume(emptyList())
     }
 }
+
+/** The same for a picture made in the app, given as ARGB pixels. */
+suspend fun readPhotoText(px: IntArray, w: Int, h: Int): List<PhotoWord> =
+    readPhotoText(Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888).asImageBitmap())

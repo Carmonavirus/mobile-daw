@@ -7,6 +7,7 @@ import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.hypot
+import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -38,6 +39,8 @@ data class PhotoScan(
     val pitchFromText: Boolean,
     /** The bar grid came from the bar numbers in the photo's ruler. */
     val barsFromText: Boolean,
+    /** Row 0's note as the keyboard drawn beside the roll shows it (0 = C … 11 = B), if it's visible. */
+    val pitchClass: Int? = null,
 ) {
     fun rowCenter(row: Int) = rowPhase + row * rowHeight
     fun pitchOf(row: Int) = topPitch - row
@@ -53,12 +56,18 @@ data class PhotoScan(
  * 3. Rows: note bars are one pitch row tall; their centres line up on a regular grid.
  * 4. Each row is read across: runs of note colour are notes, a darker border column splits two
  *    notes that touch.
- * 5. Bars: from the ruler's numbers when the text reader found them, otherwise from the grid
+ * 5. Pitch: which note each row is comes from the black and white keys beside the roll, the
+ *    octave from the note names (read off an enlarged [nameSheet]), else the likeliest one.
+ * 6. Bars: from the ruler's numbers when the text reader found them, otherwise from the grid
  *    lines behind the notes and the spacing the note edges line up on.
  */
 object PhotoNotes {
     /** A pixel this much darker than its column's note colour is ink (a note name). */
     private const val INK = 0.9f
+
+    /** On the sheet of enlarged note names: how tall one pitch row is, and the space around strips. */
+    private const val NAME_ROW = 48
+    private const val NAME_GAP = 24
     /** A border this much darker than the bar either side of it, just before a name, splits notes. */
     private const val DIP = 0.96f
     private fun red(c: Int) = (c shr 16) and 255
@@ -200,6 +209,7 @@ object PhotoNotes {
         if ((cx.max() - cx.min()) < base * 3) return 0f
         // Turn the row grid until the note bars' centres sit on it best. Seen through a slight
         // tilt a bar looks a little taller, so the row height is searched for too.
+        val wt = b.gridWeights(singles, base)
         val v = FloatArray(singles.size)
         var bestDeg = 0f; var bestScore = -1.0
         var deg = -6f
@@ -208,7 +218,7 @@ object PhotoNotes {
             for (i in v.indices) v[i] = cy[i] - cx[i] * t
             var r = base * 0.75f
             while (r <= base * 1.5f) {
-                val score = resultant(v, v.size, r).first - abs(deg) * 0.002
+                val score = resultant(v, v.size, r, wt).first - abs(deg) * 0.002
                 if (score > bestScore) { bestScore = score; bestDeg = deg }
                 r += max(0.05f, base * 0.006f)
             }
@@ -237,14 +247,22 @@ object PhotoNotes {
         return out
     }
 
-    private fun resultant(values: FloatArray, n: Int, period: Float): Pair<Double, Double> {
-        var sx = 0.0; var sy = 0.0
+    private fun resultant(values: FloatArray, n: Int, period: Float, weights: FloatArray? = null): Pair<Double, Double> {
+        var sx = 0.0; var sy = 0.0; var total = 0.0
         for (i in 0 until n) {
             val a = 2 * PI * values[i] / period
-            sx += cos(a); sy += sin(a)
+            val wt = weights?.get(i)?.toDouble() ?: 1.0
+            sx += wt * cos(a); sy += wt * sin(a); total += wt
         }
-        return hypot(sx, sy) / max(1, n) to atan2(sy, sx)
+        return hypot(sx, sy) / max(1e-9, total) to atan2(sy, sx)
     }
+
+    /**
+     * How much a bar counts when fitting the row grid: its width, so long note bars outweigh
+     * small square things such as icons in a browser panel beside the roll.
+     */
+    private fun Blobs.gridWeights(ids: List<Int>, base: Float) =
+        FloatArray(ids.size) { min(w(ids[it]).toFloat(), base * 8f) }
 
     private fun median(list: List<Float>): Float {
         if (list.isEmpty()) return 0f
@@ -266,18 +284,19 @@ object PhotoNotes {
         val base = b.barHeight(cand)
         val singles = cand.filter { b.h(it) <= base * 1.45f && b.h(it) >= base * 0.6f }
         val centers = FloatArray(singles.size) { (b.minY[singles[it]] + b.maxY[singles[it]] + 1) / 2f }
+        val wt = b.gridWeights(singles, base)
         var rowH = base + 1f
         val spread = (centers.maxOrNull() ?: 0f) - (centers.minOrNull() ?: 0f)
         if (singles.size >= 3 && spread > base * 2.5f) {
             var bestScore = -1.0
             var r = base * 0.75f
             while (r <= base * 1.5f) {
-                val score = resultant(centers, centers.size, r).first - abs(r - (base + 1f)) / base * 0.02
+                val score = resultant(centers, centers.size, r, wt).first - abs(r - (base + 1f)) / base * 0.02
                 if (score > bestScore) { bestScore = score; rowH = r }
                 r += max(0.02f, base * 0.0025f)
             }
         }
-        val phaseAngle = resultant(centers, centers.size, rowH).second
+        val phaseAngle = resultant(centers, centers.size, rowH, wt).second
         var rowPhase = ((phaseAngle / (2 * PI)) * rowH).toFloat()
         rowPhase = ((rowPhase % rowH) + rowH) % rowH
 
@@ -376,8 +395,10 @@ object PhotoNotes {
         rowPhase += top * rowH
 
         // ---- pitch: note names in the photo, else fit the project's key around octave 4.
-        val fromText = pitchFromWords(words, rowPhase, rowH)
-        val topPitch = fromText ?: guessTopPitch(shifted.map { it.row }, key, minor)
+        val rows = shifted.map { it.row }
+        val keys = pitchClassFromKeys(px, w, h, mask, shifted, rowH, rowPhase)
+        val fromText = pitchFromWords(words, rowPhase, rowH, keys)
+        val topPitch = fromText ?: if (keys != null) octaveFor(keys, rows) else guessTopPitch(rows, key, minor)
 
         // ---- bars.
         val ruler = barsFromWords(words, rowPhase - rowH / 2)
@@ -385,7 +406,7 @@ object PhotoNotes {
         // Bar 1 = the first bar holding notes.
         val first = shifted.minOf { it.x0 }
         val n = floor((first - barX0 + barW * 0.02f) / barW)
-        return PhotoScan(shifted, rowH, rowPhase, barW, barX0 + n * barW, topPitch, fromText != null, ruler != null)
+        return PhotoScan(shifted, rowH, rowPhase, barW, barX0 + n * barW, topPitch, fromText != null, ruler != null, keys)
     }
 
     /**
@@ -498,19 +519,167 @@ object PhotoNotes {
         return p.takeIf { it in 0..127 }
     }
 
-    /** The pitch of row 0 from note names in the photo (on note bars or keys), by majority. */
-    fun pitchFromWords(words: List<PhotoWord>, rowPhase: Float, rowH: Float): Int? {
+    /**
+     * The pitch of row 0 from note names in the photo (on note bars or keys), by majority. With
+     * [keys] (row 0's note as the drawn keyboard shows it, 0 = C) a name only has to be close: a
+     * lost flat sign is put right by the keyboard.
+     */
+    fun pitchFromWords(words: List<PhotoWord>, rowPhase: Float, rowH: Float, keys: Int? = null): Int? =
+        topPitchByVote(
+            words.mapNotNull { wd -> flPitch(wd.text)?.let { it + ((wd.centerY - rowPhase) / rowH).roundToInt() } },
+            keys,
+        )
+
+    private fun topPitchByVote(tops: List<Int>, keys: Int?): Int? {
         val votes = HashMap<Int, Int>()
-        for (wd in words) {
-            val p = flPitch(wd.text) ?: continue
-            val row = ((wd.centerY - rowPhase) / rowH).roundToInt()
-            val top = p + row
+        for (t in tops) {
+            val top = if (keys == null) t else (t - 1..t + 1).firstOrNull { it.mod(12) == keys } ?: continue
             votes[top] = (votes[top] ?: 0) + 1
         }
         val best = votes.maxByOrNull { it.value } ?: return null
         val total = votes.values.sum()
         // One stray read can't outvote the rest; a lone name is trusted.
         return best.key.takeIf { best.value * 2 > total || total == 1 }
+    }
+
+    /** Black keys, from C. */
+    private val BLACK = BooleanArray(12) { it == 1 || it == 3 || it == 6 || it == 8 || it == 10 }
+
+    /**
+     * Which note (0 = C … 11 = B) row 0 is, read off the black and white keys drawn beside the
+     * roll, or off the darker black-key rows behind the notes. Null when neither is clear.
+     */
+    private fun pitchClassFromKeys(px: IntArray, w: Int, h: Int, mask: BooleanArray, notes: List<PhotoNote>, rowH: Float, rowPhase: Float): Int? {
+        val half = (rowH * 0.25f).roundToInt()
+        val maxRow = notes.maxOf { it.row }
+        val rows = (-8..maxRow + 8).filter { k ->
+            val c = rowPhase + k * rowH
+            c - half >= 0 && c + half < h
+        }
+        if (rows.size < 14) return null
+        /** How well [v] (one brightness per row) matches the keys with row 0 on each note. */
+        fun match(v: FloatArray): Pair<Int, Double> {
+            val mean = v.average()
+            val dev = kotlin.math.sqrt(v.sumOf { (it - mean) * (it - mean) })
+            if (dev < 1e-3) return 0 to 0.0
+            var best = 0; var bestR = -1.0
+            for (pc in 0 until 12) {
+                val key = DoubleArray(v.size) { if (BLACK[(pc - rows[it]).mod(12)]) 0.0 else 1.0 }
+                val km = key.average()
+                val kd = kotlin.math.sqrt(key.sumOf { (it - km) * (it - km) })
+                if (kd < 1e-3) continue
+                var sum = 0.0
+                for (i in v.indices) sum += (v[i] - mean) * (key[i] - km)
+                val r = sum / (dev * kd)
+                if (r > bestR) { bestR = r; best = pc }
+            }
+            return best to bestR
+        }
+        // The keyboard: columns left of the notes whose brightness follows the keys.
+        val votes = DoubleArray(12)
+        var cols = 0
+        var x = 0
+        val step = max(1, (rowH / 8f).roundToInt())
+        val end = notes.minOf { it.x0 }.toInt()
+        while (x < end) {
+            val v = FloatArray(rows.size) { i ->
+                val c = rowPhase + rows[i] * rowH
+                var sum = 0; var n = 0
+                for (y in (c - half).roundToInt()..(c + half).roundToInt()) if (y in 0 until h) { sum += luma(px[y * w + x]); n++ }
+                sum.toFloat() / max(1, n)
+            }
+            if (v.max() - v.min() >= 40f) {
+                val (pc, r) = match(v)
+                if (r >= 0.75) { votes[pc] += r; cols++ }
+            }
+            x += step
+        }
+        val best = votes.indices.maxByOrNull { votes[it] } ?: 0
+        if (cols >= 4 && votes[best] >= votes.sum() * 0.7) return best
+        // No keyboard in the picture: the shading of the rows themselves.
+        val x1 = notes.maxOf { it.x1 }.toInt().coerceAtMost(w - 1)
+        val shade = FloatArray(rows.size) { i ->
+            val vals = ArrayList<Float>()
+            val y = (rowPhase + rows[i] * rowH).roundToInt().coerceIn(1, h - 2)
+            for (cx in end..x1) if (!mask[y * w + cx]) vals += (luma(px[(y - 1) * w + cx]) + luma(px[y * w + cx]) + luma(px[(y + 1) * w + cx])) / 3f
+            // A long note hides its own row; its neighbours say enough.
+            if (vals.size >= 8) median(vals) else -1f
+        }
+        val seen = shade.filter { it >= 0f }
+        if (seen.size < 14) return null
+        val fill = seen.average().toFloat()
+        val (pc, r) = match(FloatArray(shade.size) { if (shade[it] >= 0f) shade[it] else fill })
+        return pc.takeIf { r >= 0.8 }
+    }
+
+    /** Lowest pitch the notes may start from when nothing in the picture names an octave. */
+    private fun lowest(maxRow: Int) = if (maxRow <= 24) 60 else 58 - maxRow / 2
+
+    /** Row 0's pitch given its note [pc], in the likeliest octave. */
+    private fun octaveFor(pc: Int, rows: List<Int>): Int {
+        val maxRow = rows.maxOrNull() ?: 0
+        return (lowest(maxRow) + maxRow until lowest(maxRow) + maxRow + 12).first { it.mod(12) == pc }
+    }
+
+    /**
+     * The start of every note cut out, enlarged and stacked in one tall picture, so the text
+     * reader gets FL's tiny note names at a size it can read. [rows] is the row each strip shows.
+     */
+    class NameSheet(val px: IntArray, val w: Int, val h: Int, val stripH: Int, val rows: List<Int>)
+
+    fun nameSheet(px: IntArray, w: Int, h: Int, scan: PhotoScan): NameSheet? {
+        val zoom = NAME_ROW / scan.rowHeight
+        // Longest notes first: their names are written out in full.
+        val picked = scan.notes.filter { it.x1 - it.x0 >= scan.rowHeight * 1.3f }.sortedByDescending { it.x1 - it.x0 }.take(24)
+        if (picked.isEmpty()) return null
+        val stripH = NAME_ROW + NAME_GAP
+        val sw = NAME_ROW * 3 + NAME_GAP * 2
+        val sh = stripH * picked.size + NAME_GAP
+        val out = IntArray(sw * sh) { 0xFFFFFFFF.toInt() }
+        for ((i, n) in picked.withIndex()) {
+            val top = scan.rowCenter(n.row) - scan.rowHeight * 0.38f
+            val left = n.x0
+            val wide = min(NAME_ROW * 3f, (n.x1 - left - 1f) * zoom).toInt()
+            val tall = (NAME_ROW * 0.76f).toInt()
+            // Black on white whatever the note's colour: how far each pixel is from the bar's own.
+            val strip = FloatArray(wide * tall) { luma(sample(px, w, h, left + it % wide / zoom, top + it / wide / zoom)).toFloat() }
+            val bar = strip.sortedArray()[strip.size / 2]
+            for (k in strip.indices) strip[k] = abs(strip[k] - bar)
+            val far = max(24f, strip.sortedArray()[strip.size * 98 / 100])
+            // The note's own border is a line from edge to edge, not a letter.
+            for (x in 0 until wide) if ((0 until tall).count { strip[it * wide + x] > far * 0.4f } > tall * 0.9f) for (y in 0 until tall) strip[y * wide + x] = 0f
+            for (y in 0 until tall) if ((0 until wide).count { strip[y * wide + it] > far * 0.4f } > wide * 0.7f) for (x in 0 until wide) strip[y * wide + x] = 0f
+            for (k in strip.indices) {
+                val v = (255 * (1f - (strip[k] / far).coerceAtMost(1f))).toInt()
+                out[(NAME_GAP + i * stripH + k / wide) * sw + NAME_GAP + k % wide] = (255 shl 24) or (v shl 16) or (v shl 8) or v
+            }
+        }
+        return NameSheet(out, sw, sh, stripH, picked.map { it.row })
+    }
+
+    /** [scan] with its pitch set from the names read on its [sheet], or unchanged. */
+    fun withNames(scan: PhotoScan, sheet: NameSheet, words: List<PhotoWord>): PhotoScan {
+        val tops = words.mapNotNull { wd ->
+            val strip = floor((wd.centerY - NAME_GAP / 2f) / sheet.stripH).toInt()
+            val row = sheet.rows.getOrNull(strip) ?: return@mapNotNull null
+            flPitch(wd.text)?.let { it + row }
+        }
+        val top = topPitchByVote(tops, scan.pitchClass) ?: return scan
+        return scan.copy(topPitch = top, pitchFromText = true)
+    }
+
+    /** The colour between pixels (bilinear). */
+    private fun sample(px: IntArray, w: Int, h: Int, x: Float, y: Float): Int {
+        val x0 = floor(x).toInt().coerceIn(0, w - 1); val y0 = floor(y).toInt().coerceIn(0, h - 1)
+        val x1 = min(x0 + 1, w - 1); val y1 = min(y0 + 1, h - 1)
+        val fx = (x - x0).coerceIn(0f, 1f); val fy = (y - y0).coerceIn(0f, 1f)
+        val a = px[y0 * w + x0]; val b = px[y0 * w + x1]; val c = px[y1 * w + x0]; val d = px[y1 * w + x1]
+        fun mix(shift: Int): Int {
+            val t = ((a shr shift) and 255) * (1 - fx) + ((b shr shift) and 255) * fx
+            val u = ((c shr shift) and 255) * (1 - fx) + ((d shr shift) and 255) * fx
+            return (t * (1 - fy) + u * fy).roundToInt()
+        }
+        return (255 shl 24) or (mix(16) shl 16) or (mix(8) shl 8) or mix(0)
     }
 
     /**
@@ -544,13 +713,14 @@ object PhotoNotes {
         return slope to (offset + slope - max(1f, slope * 0.01f))
     }
 
-    /** Lowest note in octave 4 (C4–B4), shifted to fit the project's key best. */
+    /** Lowest note in octave 4 (C4–B4; lower for a wide range), shifted to fit the project's key best. */
     fun guessTopPitch(rows: List<Int>, key: Int, minor: Boolean): Int {
         val maxRow = rows.maxOrNull() ?: 0
         val scale = if (minor) intArrayOf(0, 2, 3, 5, 7, 8, 10) else intArrayOf(0, 2, 4, 5, 7, 9, 11)
-        var bestTop = 60 + maxRow
+        val from = lowest(maxRow)
+        var bestTop = from + maxRow
         var bestScore = -1
-        for (low in 60..71) {
+        for (low in from..from + 11) {
             val top = low + maxRow
             val score = rows.count { r -> (top - r - key).mod(12) in scale } * 4 +
                 rows.count { r -> (top - r - key).mod(12) == 0 } // the key's root as a tie-breaker
@@ -659,31 +829,80 @@ object PhotoNotes {
             }
             levels[m] = Level(m, top / mean, phase + pickJ * unit, (means.maxOrNull() ?: 0f) / mean)
         }
-        // FL's grid has a line on every step (16 to a 4/4 bar), even when beat and bar lines look
-        // no different. The notes' unit is a step, or two when they all sit on 1/8s: then there
-        // are grid lines halfway between too.
-        fun lineMean(start: Float, step: Float): Float {
-            var x = start - ceil((start - xMin) / step) * step
-            var sum = 0f; var c = 0
-            while (x <= xMax) { val v = lineAt(x); if (v >= 0) { sum += v; c++ }; x += step }
-            return if (c > 0) sum / c else 0f
+        // FL's grid has a line on every step (16 to a 4/4 bar). The notes' spacing says little on
+        // its own: they may all sit on half bars, or on 1/32s. So try each spacing the notes allow
+        // as "one step" and keep the one the grid agrees with: lines on every step, nothing
+        // halfway between steps, and stronger lines on every 4th (the beats).
+        val near = max(1, (rowH * 0.08f).roundToInt())
+        fun peak(x: Float): Float {
+            val i = x.roundToInt()
+            if (i - near < lo || i + near > hi) return -1f
+            var best = -1f
+            for (k in i - near..i + near) {
+                if (prof[k] < 0f) return -1f
+                best = max(best, prof[k])
+            }
+            return best
         }
-        val onUnit = lineMean(phase, unit)
-        val halfway = lineMean(phase + unit / 2, unit)
-        // What "no line" looks like here: between the unit and the halfway point.
-        val between = (lineMean(phase + unit / 4, unit) + lineMean(phase + unit * 3 / 4, unit)) / 2 + 1e-3f
-        val stepPx = if (unit >= 12f && onUnit >= between * 2f && halfway >= between * 2f && halfway >= onUnit * 0.4f) unit / 2 else unit
-        var bw = stepPx * 16
-        var m = (bw / unit).roundToInt()
-        // Unless the grid clearly says the bar is twice that (the unit was half a step).
-        val twice = levels[m * 2]
-        if (twice != null && twice.ratio >= 3f && twice.ratio >= 1.5f * (levels[m]?.ratio ?: 0f)) { bw *= 2; m *= 2 }
+        fun typical(start: Float, step: Float): Float? {
+            var x = start - floor((start - xMin) / step) * step
+            val vals = ArrayList<Float>()
+            while (x <= xMax) { val v = peak(x); if (v >= 0) vals += v; x += step }
+            if (vals.size < 2) return null
+            // The middle half: a few smeared or doubled lines don't count.
+            vals.sort()
+            return vals.subList(vals.size / 4, vals.size - vals.size / 4).average().toFloat()
+        }
+        val all = (xMin.roundToInt()..xMax.roundToInt()).map { peak(it.toFloat()) }.filter { it >= 0f }.sorted()
+        // What "no line" looks like here.
+        val blank = (if (all.isEmpty()) 0f else all[all.size * 3 / 10]) + 0.5f
+        fun strength(v: Float?) = ln(((v ?: 0f) + 0.5f) / blank).coerceIn(-0.5f, 1.5f)
+        val (fineUnit, finePhase) = refineGrid(edges, unit, phase)
+        var stepPx = unit
+        var bestStep = -Float.MAX_VALUE
+        for (d in floatArrayOf(0.5f, 1f, 2f, 3f, 4f, 6f, 8f, 12f, 16f)) {
+            val s = fineUnit / d
+            if (s < 4f || s * 16 > w * 1.2f) continue
+            // Two steps to a unit can start on either; the notes' own lines are the sure ones.
+            val on = typical(finePhase + s, s * 2)
+            val halves = if (s >= 8f) typical(finePhase + s / 2, s) else null
+            var beat = 0f
+            for (j in 0 until 4) {
+                val strong = typical(finePhase + j * s, s * 4) ?: continue
+                val rest = listOfNotNull(typical(finePhase + (j + 1) * s, s * 4), typical(finePhase + (j + 2) * s, s * 4), typical(finePhase + (j + 3) * s, s * 4))
+                if (rest.size == 3) beat = max(beat, ln((strong + 0.5f) / (rest.max() + 0.5f)))
+            }
+            val score = strength(on) - (if (halves != null) strength(halves).coerceAtLeast(0f) else 0f) + 1.5f * beat.coerceAtMost(1f) * (strength(on) * 1.5f).coerceIn(0f, 1f)
+            if (score > bestStep) { bestStep = score; stepPx = s }
+        }
+        val bw = stepPx * 16
+        val m = (bw / unit).roundToInt()
+        phase = finePhase
         // Bar lines drawn stronger than beat lines say where bars start; otherwise the first note does.
         val barLevel = levels[m]
         val beatLevel = levels[m / 4]
         val x = if (barLevel != null && beatLevel != null && barLevel.ratio >= 1.3f * beatLevel.ratio && barLevel.ratio >= 1.6f) barLevel.x
-        else phase + ((first - phase) / unit).roundToInt() * unit
+        else phase + ((first - phase) / stepPx).roundToInt() * stepPx
         return bw to x
+    }
+
+    /** The grid [unit]/[phase] fitted to the note edges by least squares: a small error adds up over bars. */
+    private fun refineGrid(edges: FloatArray, unit: Float, phase: Float): Pair<Float, Float> {
+        var u = unit; var p = phase
+        repeat(3) {
+            var n = 0; var sk = 0.0; var sx = 0.0; var skk = 0.0; var skx = 0.0
+            for (x in edges) {
+                val k = ((x - p) / u).roundToInt()
+                if (abs(x - p - k * u) > u * 0.25f) continue
+                n++; sk += k; sx += x; skk += k.toDouble() * k; skx += k.toDouble() * x
+            }
+            val det = n * skk - sk * sk
+            if (n < 3 || det <= 0.0) return u to p
+            val nu = (n * skx - sk * sx) / det
+            if (abs(nu - unit) > unit * 0.05) return u to p
+            u = nu.toFloat(); p = ((sx - nu * sk) / n).toFloat()
+        }
+        return u to p
     }
 
     /** The scan as piano-roll notes, snapped to [snapTicks], moved by [transpose] semitones. */
