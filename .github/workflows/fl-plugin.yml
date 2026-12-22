@@ -1,7 +1,8 @@
 name: FL Studio plugin
 
-# Mobile DAW Link (fl-plugin/): tests the link against the phone's own transfer code, builds the
-# Windows installer and the Mac package, and keeps them on the "fl-plugin-build" release.
+# Mobile DAW Link and Mobile DAW Photo Notes (fl-plugin/): tests the link against the phone's own
+# transfer code and the photo plugin against pictures with known notes, builds the Windows installer
+# and the Mac package, and keeps them on the "fl-plugin-build" release.
 on:
   push:
   workflow_dispatch:
@@ -36,7 +37,12 @@ jobs:
       - name: Build the command line receiver and the Standalone plugin
         run: |
           cmake -S fl-plugin -B fl-plugin/build -DCMAKE_BUILD_TYPE=Release
-          cmake --build fl-plugin/build -j4 --target mdl-receive MobileDawLink_Standalone
+          cmake --build fl-plugin/build -j4 --target mdl-receive MobileDawLink_Standalone photo-reader-test photo-plugin-test
+      - name: Photo Notes tests (reading, editing, saving, MIDI, the FL paste script)
+        run: |
+          fl-plugin/build/photo-reader-test
+          xvfb-run -a fl-plugin/build/photo-plugin-test_artefacts/Release/photo-plugin-test photo-scratch
+          python3 fl-plugin/tests/paste-script-test.py photo-scratch
       - name: Test tools
         working-directory: fl-plugin/tests
         run: |
@@ -61,7 +67,13 @@ jobs:
         shell: bash
         run: |
           cmake -S fl-plugin -B fl-plugin/build -A x64 -DMDL_CLI=OFF
-          cmake --build fl-plugin/build --config Release --parallel --target MobileDawLink_VST3 MobileDawLink_Standalone
+          cmake --build fl-plugin/build --config Release --parallel --target MobileDawLink_VST3 MobileDawLink_Standalone MobileDawPhotoNotes_VST3 MobileDawPhotoNotes_Standalone photo-reader-test photo-plugin-test
+      - name: Photo Notes tests, with a real clipboard
+        shell: bash
+        run: |
+          fl-plugin/build/Release/photo-reader-test.exe
+          fl-plugin/build/photo-plugin-test_artefacts/Release/photo-plugin-test.exe photo-scratch --clipboard
+          python fl-plugin/tests/paste-script-test.py photo-scratch
       - name: Installer (Inno Setup)
         shell: pwsh
         run: |
@@ -72,7 +84,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Move-Item fl-plugin\installer\Mobile-DAW-Link-Setup-Windows.exe .
           # The plain VST3 too, for people who copy plugins by hand.
-          Compress-Archive -Path "fl-plugin\build\MobileDawLink_artefacts\Release\VST3\Mobile DAW Link.vst3" -DestinationPath Mobile-DAW-Link-VST3-Windows.zip
+          Compress-Archive -Path "fl-plugin\build\MobileDawLink_artefacts\Release\VST3\Mobile DAW Link.vst3", "fl-plugin\build\MobileDawPhotoNotes_artefacts\Release\VST3\Mobile DAW Photo Notes.vst3" -DestinationPath Mobile-DAW-Link-VST3-Windows.zip
       - uses: actions/upload-artifact@v4
         with:
           name: fl-plugin-windows
@@ -90,20 +102,29 @@ jobs:
         run: |
           cmake -S fl-plugin -B fl-plugin/build -DCMAKE_BUILD_TYPE=Release -DMDL_CLI=OFF \
             -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
-          cmake --build fl-plugin/build -j4 --target MobileDawLink_VST3 MobileDawLink_AU MobileDawLink_Standalone
+          cmake --build fl-plugin/build -j4 --target MobileDawLink_VST3 MobileDawLink_AU MobileDawLink_Standalone \
+            MobileDawPhotoNotes_VST3 MobileDawPhotoNotes_AU MobileDawPhotoNotes_Standalone photo-reader-test photo-plugin-test
+      - name: Photo Notes tests, with a real clipboard
+        run: |
+          fl-plugin/build/photo-reader-test
+          fl-plugin/build/photo-plugin-test_artefacts/Release/photo-plugin-test photo-scratch --clipboard
+          python3 fl-plugin/tests/paste-script-test.py photo-scratch
       - name: Package (.pkg that installs into /Library/Audio/Plug-Ins)
         run: |
           set -e
           version=$(head -1 fl-plugin/VERSION)
-          out=fl-plugin/build/MobileDawLink_artefacts/Release
-          # Not notarized: sign ad hoc so Apple silicon will load it.
-          for b in "$out/VST3/Mobile DAW Link.vst3" "$out/AU/Mobile DAW Link.component" "$out/Standalone/Mobile DAW Link.app"; do
-            codesign --force --deep --sign - "$b"
-          done
           mkdir -p pkg/vst3 pkg/au pkg/app
-          cp -R "$out/VST3/Mobile DAW Link.vst3" pkg/vst3/
-          cp -R "$out/AU/Mobile DAW Link.component" pkg/au/
-          cp -R "$out/Standalone/Mobile DAW Link.app" pkg/app/
+          for p in "MobileDawLink:Mobile DAW Link" "MobileDawPhotoNotes:Mobile DAW Photo Notes"; do
+            out="fl-plugin/build/${p%%:*}_artefacts/Release"
+            name="${p#*:}"
+            # Not notarized: sign ad hoc so Apple silicon will load it.
+            for b in "$out/VST3/$name.vst3" "$out/AU/$name.component" "$out/Standalone/$name.app"; do
+              codesign --force --deep --sign - "$b"
+            done
+            cp -R "$out/VST3/$name.vst3" pkg/vst3/
+            cp -R "$out/AU/$name.component" pkg/au/
+            cp -R "$out/Standalone/$name.app" pkg/app/
+          done
           pkgbuild --root pkg/vst3 --identifier com.mobiledaw.link.vst3 --version "$version" --install-location "/Library/Audio/Plug-Ins/VST3" vst3.pkg
           pkgbuild --root pkg/au --identifier com.mobiledaw.link.au --version "$version" --install-location "/Library/Audio/Plug-Ins/Components" au.pkg
           pkgbuild --root pkg/app --identifier com.mobiledaw.link.app --version "$version" --install-location "/Applications" app.pkg
@@ -133,17 +154,20 @@ jobs:
           tag=fl-plugin-build
           files="Mobile-DAW-Link-Setup-Windows.exe Mobile-DAW-Link-VST3-Windows.zip Mobile-DAW-Link-Mac.pkg"
           notes=$(printf '%s\n' \
-            "Mobile DAW Link: the FL Studio plugin that receives songs from Mobile DAW on your phone." \
+            "Two FL Studio plugins in one installer:" \
+            "- Mobile DAW Link receives songs from Mobile DAW on your phone." \
+            "- Mobile DAW Photo Notes turns a picture or screenshot of a piano roll into notes you can edit and paste into FL's piano roll." \
             "" \
             "Windows: run Mobile-DAW-Link-Setup-Windows.exe. Mac: open Mobile-DAW-Link-Mac.pkg (right-click > Open the first time)." \
-            "Then in FL Studio: Options > Manage plugins > Find installed plugins, add Mobile DAW Link to the Channel rack and open it." \
-            "On the phone: Projects > Transfer by QR > This phone > FL Studio, and scan the code." \
+            "Then in FL Studio: Options > Manage plugins > Find installed plugins, add the plugin to the Channel rack and open it." \
+            "Link, on the phone: Projects > Transfer by QR > This phone > FL Studio, and scan the code." \
+            "Photo Notes: add a picture, fix the notes, press Copy for FL, then in the piano roll of the channel you want: Tools > Scripting > Paste photo notes." \
             "" \
             "Built from ${GITHUB_REF_NAME} at ${GITHUB_SHA::7}. Updated automatically.")
           if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$tag" $files --clobber -R "$GITHUB_REPOSITORY"
-            gh release edit "$tag" --notes "$notes" -R "$GITHUB_REPOSITORY"
+            gh release edit "$tag" --title "FL Studio plugins (Mobile DAW Link, Photo Notes)" --notes "$notes" -R "$GITHUB_REPOSITORY"
           else
-            gh release create "$tag" $files --target "$GITHUB_SHA" --title "FL Studio plugin (Mobile DAW Link)" \
+            gh release create "$tag" $files --target "$GITHUB_SHA" --title "FL Studio plugins (Mobile DAW Link, Photo Notes)" \
               --latest=false --notes "$notes" -R "$GITHUB_REPOSITORY"
           fi

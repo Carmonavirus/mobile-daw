@@ -1,4 +1,9 @@
-# Mobile DAW Link (FL Studio plugin)
+# FL Studio plugins
+
+Two plugins, one installer: **Mobile DAW Link** (songs from the phone) and
+[**Mobile DAW Photo Notes**](#mobile-daw-photo-notes) (a picture of a piano roll becomes notes).
+
+# Mobile DAW Link
 
 The FL Studio companion of the Mobile DAW phone app. Add it to FL Studio, open it, and it shows a
 QR code. On the phone open **Projects → Transfer by QR → This phone → FL Studio** and scan it: the
@@ -37,17 +42,38 @@ goes over an encrypted WebRTC data channel, phone to computer (PeerJS's free rel
 is blocked). Both need internet. The connection to the pairing server is TLS-verified against the
 bundled Mozilla CA list (`resources/cacert.pem`).
 
+# Mobile DAW Photo Notes
+
+The phone app's piano roll **Photo** tool, inside FL Studio.
+
+1. **Choose picture**, **Paste picture** (Ctrl+V after a screenshot) or drop an image on the window.
+2. The notes appear on top of the picture. Edit them as in FL: click adds, drag moves, the right end
+   resizes, right-click deletes, Ctrl-drag selects. **Play** plays them. If the bars don't line up,
+   drag a bar number, or use Bars ÷2 / ×2. Pitch is read from the drawn piano keys; the octave is a
+   guess, so there are Octave buttons.
+3. **Copy for FL**, then in the piano roll you want them in: **Tools → Scripting → Paste photo
+   notes** (Ctrl+Alt+Y runs the last script again). Or drag the **Drag into FL** tile, a .mid.
+
+VST3 has no way to write into FL's piano roll, so Copy for FL saves the notes next to a piano roll
+script it installs in `Documents/Image-Line/FL Studio/Settings/Piano roll scripts`, and the script
+adds them (`src/photo-plugin/FlScript.cpp`).
+
+`src/photo/PhotoReader.cpp` is a port of the app's `model/PhotoNotes.kt`: change both together. It
+doesn't read text (note names, bar numbers), which the phone does.
+
+# Both
+
 ## Install
 
 The installers are on the [fl-plugin-build release](https://github.com/Carmonavirus/mobile-daw/releases/tag/fl-plugin-build),
 rebuilt by `.github/workflows/fl-plugin.yml`.
 
-- **Windows**: `Mobile-DAW-Link-Setup-Windows.exe` puts the VST3 in `C:\Program Files\Common Files\VST3`.
-- **Mac**: `Mobile-DAW-Link-Mac.pkg` installs the VST3 and AU in `/Library/Audio/Plug-Ins` and the
-  Standalone app in Applications. It isn't notarized: the first time, right-click it → Open.
+- **Windows**: `Mobile-DAW-Link-Setup-Windows.exe` puts both VST3s in `C:\Program Files\Common Files\VST3`.
+- **Mac**: `Mobile-DAW-Link-Mac.pkg` installs both as VST3 and AU in `/Library/Audio/Plug-Ins` and the
+  Standalone apps in Applications. It isn't notarized: the first time, right-click it → Open.
 
-Then in FL Studio: **Options → Manage plugins → Find installed plugins**, and add **Mobile DAW Link**
-to the Channel rack (it makes no sound).
+Then in FL Studio: **Options → Manage plugins → Find installed plugins**, and add the
+plugin to the Channel rack (Link makes no sound).
 
 ## Build and test
 
@@ -63,6 +89,10 @@ node fl-plugin/tests/plugin-test.mjs "fl-plugin/build/MobileDawLink_artefacts/Re
 - `link-test.mjs`: the C++ receiver against `qr-transfer.js` in Chromium through a local PeerServer.
 - `plugin-test.mjs`: the real plugin (Standalone, under Xvfb) receives a package, unpacks it, and
   refuses one with a `../` entry.
+- `photo-reader-test`, `photo-plugin-test <scratch>` then `paste-script-test.py <scratch>`: Photo
+  Notes on redrawn screenshots with known notes, its window driven with mouse events, and the FL
+  script run against a stand-in for FL's `flpianoroll`. `--clipboard` (Windows, Mac) also pastes a
+  real picture. `-DMDL_TESTS=OFF` leaves them out.
 - `MDL_PAIRING_SERVER=host:port` points the plugin at a local PeerServer (plain ws);
   `MDL_STATUS_FILE` makes it log its states (tests only).
 
