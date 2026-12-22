@@ -7,6 +7,8 @@
 #include <atomic>
 #include <memory>
 
+#include "AirConsole.h"
+#include "AirTape.h"
 #include "Delay.h"
 #include "KeyDetector.h"
 #include "ParametricEq.h"
@@ -29,7 +31,8 @@ constexpr int kSpectrumSize = 2048;
 
 // New effect types go before kFxCount. engine-test/soundcheck_test.cpp fails until each one
 // has a sound check spec (see docs/audio-engineering.md).
-enum EffectType : int { kFxNone = 0, kFxEq = 1, kFxPitch = 2, kFxClip = 3, kFxKey = 4, kFxDelay = 5, kFxReverb = 6, kFxCount };
+enum EffectType : int { kFxNone = 0, kFxEq = 1, kFxPitch = 2, kFxClip = 3, kFxKey = 4, kFxDelay = 5, kFxReverb = 6, kFxTape = 7, kFxConsole = 8,
+                         kFxCount };
 
 static_assert(kEqParamCount <= kSlotParams, "EQ parameters must fit a slot");
 static_assert(kPitchParamCount <= kSlotParams, "pitch parameters must fit a slot");
@@ -37,6 +40,8 @@ static_assert(kClipParamCount <= kSlotParams, "clipper parameters must fit a slo
 static_assert(kKeyParamCount <= kSlotParams, "key detector parameters must fit a slot");
 static_assert(kDlyParamCount <= kSlotParams, "delay parameters must fit a slot");
 static_assert(kRevParamCount <= kSlotParams, "reverb parameters must fit a slot");
+static_assert(kTapeParamCount <= kSlotParams, "tape parameters must fit a slot");
+static_assert(kConsoleParamCount <= kSlotParams, "console parameters must fit a slot");
 
 struct EffectSlot {
     std::atomic<int> type{kFxNone};
@@ -55,6 +60,8 @@ struct EffectSlot {
     std::atomic<KeyDetector*> key{nullptr};
     std::atomic<Delay*> delay{nullptr};
     std::atomic<Reverb*> reverb{nullptr};
+    std::atomic<AirTape*> tape{nullptr};
+    std::atomic<AirConsole*> console{nullptr};
 
     EffectSlot() = default;
     EffectSlot(const EffectSlot&) = delete;
@@ -64,6 +71,8 @@ struct EffectSlot {
         delete key.load();
         delete delay.load();
         delete reverb.load();
+        delete tape.load();
+        delete console.load();
     }
 
     // Control thread: call before storing `t` in `type`.
@@ -72,6 +81,8 @@ struct EffectSlot {
         if (t == kFxKey && key.load() == nullptr) key.store(new KeyDetector());
         if (t == kFxDelay && delay.load() == nullptr) delay.store(new Delay());
         if (t == kFxReverb && reverb.load() == nullptr) reverb.store(new Reverb());
+        if (t == kFxTape && tape.load() == nullptr) tape.store(new AirTape());
+        if (t == kFxConsole && console.load() == nullptr) console.store(new AirConsole());
     }
 
     void process(float* left, float* right, int frames, float sampleRate) {
@@ -80,6 +91,8 @@ struct EffectSlot {
         KeyDetector* const kd = key.load();
         Delay* const dl = delay.load();
         Reverb* const rv = reverb.load();
+        AirTape* const tp = tape.load();
+        AirConsole* const cs = console.load();
         if (t != activeType) {
             activeType = t;
             eq.reset();
@@ -88,6 +101,8 @@ struct EffectSlot {
             if (kd) kd->reset();
             if (dl) dl->reset();
             if (rv) rv->reset();
+            if (tp) tp->reset();
+            if (cs) cs->reset();
         }
         if (t == kFxNone || bypass.load(std::memory_order_relaxed)) return;
         for (int i = 0; i < kSlotParams; ++i)
@@ -110,6 +125,12 @@ struct EffectSlot {
         } else if (t == kFxReverb && rv) {
             rv->prepare(sampleRate);
             rv->process(left, right, frames, snapshot.data());
+        } else if (t == kFxTape && tp) {
+            tp->prepare(sampleRate);
+            tp->process(left, right, frames, snapshot.data());
+        } else if (t == kFxConsole && cs) {
+            cs->prepare(sampleRate);
+            cs->process(left, right, frames, snapshot.data());
         }
     }
 };

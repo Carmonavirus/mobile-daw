@@ -388,6 +388,15 @@ private fun summary(fx: Effect, p: Project): String = when (fx.type) {
         val preset = com.mobiledaw.model.ReverbPreset.entries.firstOrNull { it.settings == r }?.label?.let { "$it · " } ?: ""
         "$preset${"%.1f".format(r.decay)} s · pre ${r.predelay.roundToInt()} ms · mix ${(r.mix * 100).roundToInt()}%"
     }
+    EffectType.TAPE -> {
+        val t = fx.tape ?: com.mobiledaw.model.TapeSettings()
+        fun db(v: Float) = (if (v > 0.05f) "+" else "") + "%.1f".format(v)
+        "input ${db(t.input)} dB · bump ${(t.headBump * 100).roundToInt()}% · flutter ${(t.flutter * 100).roundToInt()}%"
+    }
+    EffectType.CONSOLE -> {
+        val c = fx.console ?: com.mobiledaw.model.ConsoleSettings()
+        "${c.voice.label.lowercase()} · drive ${(c.drive * 200).roundToInt()}%"
+    }
     EffectType.KEY -> "listens to: " + (fx.key ?: com.mobiledaw.model.KeySettings()).memory.label.lowercase() + " · tap to see the key"
 }
 

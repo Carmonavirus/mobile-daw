@@ -51,6 +51,7 @@ struct MultiSampleSet {
 };
 
 class MacroVoice;
+struct MacroPatch;
 class ModelVoice;
 
 class SoundEngines {
@@ -80,6 +81,9 @@ public:
     // UI thread: one hit of [key] from SoundFont [bank] preset [variant], recorded at [sampleRate]
     // until it dies away (at most a few seconds), silent tail removed. Empty if it can't play.
     std::vector<float> renderHit(int bank, int variant, int key, float sampleRate) const;
+    // A channel's own Macro sound (kMacroPatchSize floats, see MacroVoice.h), used instead of
+    // its preset. n = 0 goes back to the preset. Sounding notes follow knob moves.
+    void setMacroPatch(int slot, const float* values, int n);
     // Takes ownership. Pass nullptr to clear.
     void setMultiSample(int slot, MultiSampleSet* set);
     // Plays a note on the audition slot with the given instrument (library preview).
@@ -112,6 +116,10 @@ private:
         std::atomic<int> instrument{-1};
         std::atomic<int> variant{0};
         std::atomic<int> drumKey{-1};
+        std::atomic<bool> macroCustom{false};
+        std::array<std::atomic<float>, 8> macroPatch{};
+        std::atomic<int> macroVersion{0};
+        int macroSeen = 0;  // audio thread
         int nextFontChannel = 0;  // tsf channel for the next note (audio thread)
         int uiBank = -1;  // bank behind the published tsf copy (UI thread only)
         std::atomic<tsf*> pendingTsf{nullptr};
@@ -128,6 +136,7 @@ private:
     };
 
     void adopt(Slot& s);
+    static MacroPatch macroPatchOf(const Slot& s, int variant);
     void renderBlock(int slotIndex);
     void scheduleOff(Slot& s, int key, int64_t gate);
     void renderMultiSample(Slot& s, float* out);

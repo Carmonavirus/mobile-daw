@@ -119,6 +119,10 @@ fun ChannelSettingsSheet(vm: DawViewModel, channelId: Long, onChangeSound: () ->
                             TextAction("Edit synth") { onDismiss(); vm.openSynth(channelId) }
                             Spacer(Modifier.width(8.dp))
                         }
+                        if (channel.instrument == Instrument.MACRO) {
+                            TextAction("Edit synth") { onDismiss(); vm.openPlaits(channelId) }
+                            Spacer(Modifier.width(8.dp))
+                        }
                         TextAction("⇄ Change", onClick = onChangeSound)
                     }
                 }

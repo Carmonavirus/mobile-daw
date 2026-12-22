@@ -85,6 +85,12 @@ fun EffectEditor(vm: DawViewModel, trackId: Long, effectId: Long) {
                     EffectType.REVERB -> ReverbEditor(effect.reverb ?: com.mobiledaw.model.ReverbSettings()) { r ->
                         vm.updateEffect(trackId, effectId) { it.copy(reverb = r) }
                     }
+                    EffectType.TAPE -> TapeEditor(effect.tape ?: com.mobiledaw.model.TapeSettings()) { t ->
+                        vm.updateEffect(trackId, effectId) { it.copy(tape = t) }
+                    }
+                    EffectType.CONSOLE -> ConsoleEditor(effect.console ?: com.mobiledaw.model.ConsoleSettings()) { c ->
+                        vm.updateEffect(trackId, effectId) { it.copy(console = c) }
+                    }
                     EffectType.KEY -> KeyEditor(vm, trackId, effectId, effect.key ?: com.mobiledaw.model.KeySettings(), effect.bypass) { k ->
                         vm.updateEffect(trackId, effectId) { it.copy(key = k) }
                     }

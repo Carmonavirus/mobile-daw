@@ -74,6 +74,11 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
     // The patch each engine slot last received, so unchanged sounds aren't resent.
     // Declared before init{} because syncEngine()/syncSynth() (run from init) reads it.
     private val sentPatches = arrayOfNulls<com.mobiledaw.model.SynthPatch>(NativeEngine.MAX_CHANNELS)
+    /** What each engine slot was last sent with setMacroPatch, so syncs don't resend it. */
+    private val sentPlaits = arrayOfNulls<com.mobiledaw.model.PlaitsPatch>(NativeEngine.MAX_CHANNELS)
+    /** The Macro channel whose Plaits synth screen is open, or null. */
+    var plaitsEditorChannelId by mutableStateOf<Long?>(null)
+        private set
 
     // What each engine effect slot last received, so unchanged effects aren't resent.
     // Also declared before init{} (syncEngine() -> syncMixer() reads it).
@@ -1298,6 +1303,34 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---------------------------------------------------------------- Plaits (Macro) synth screen
+
+    fun openPlaits(channelId: Long) {
+        selectedChannelId = channelId
+        plaitsEditorChannelId = channelId
+    }
+
+    fun closePlaits() {
+        plaitsEditorChannelId = null
+    }
+
+    /** The sound a Macro channel plays now: its own, else its preset's. */
+    fun plaitsPatchOf(c: Channel): com.mobiledaw.model.PlaitsPatch =
+        c.plaits ?: com.mobiledaw.model.PlaitsPatch.fromArray(NativeEngine.macroPresetPatch(c.variant)) ?: com.mobiledaw.model.PlaitsPatch()
+
+    /** Knob moves go straight to the engine (sounding notes follow), without a full project sync. */
+    fun setPlaits(channelId: Long, patch: com.mobiledaw.model.PlaitsPatch?) {
+        val index = project.channels.indexOfFirst { it.id == channelId }
+        if (index < 0) return
+        undoSnapshot = null
+        project = project.copy(channels = project.channels.map { if (it.id == channelId) it.copy(plaits = patch) else it })
+        if (index < NativeEngine.MAX_CHANNELS) {
+            NativeEngine.setMacroPatch(index, patch?.toArray())
+            sentPlaits[index] = patch
+        }
+        scheduleSave()
+    }
+
     fun openSynth(channelId: Long) {
         userSynthPresets = synthPresets.user()
         selectedChannelId = channelId
@@ -1685,7 +1718,14 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
                 // A single hit from a drum kit follows the piano roll like a sample does.
                 NativeEngine.setChannelDrumKey(i, c.pitch ?: -1)
             }
-            Instrument.MACRO, Instrument.MODELED -> NativeEngine.setChannelEngine(i, c.instrument.id, c.variant, -1)
+            Instrument.MACRO -> {
+                NativeEngine.setChannelEngine(i, c.instrument.id, c.variant, -1)
+                if (sentPlaits[i] != c.plaits) {
+                    NativeEngine.setMacroPatch(i, c.plaits?.toArray())
+                    sentPlaits[i] = c.plaits
+                }
+            }
+            Instrument.MODELED -> NativeEngine.setChannelEngine(i, c.instrument.id, c.variant, -1)
             Instrument.MULTISAMPLE -> {
                 NativeEngine.setChannelEngine(i, c.instrument.id, 0, -1)
                 val source = c.source
@@ -1778,7 +1818,7 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
                 } else {
                     // Keep the channel's own name, as with kit sounds.
                     updateChannel(channelId) {
-                        it.copy(instrument = choice.instrument, variant = choice.variant, source = choice.source, pitch = choice.pitch, sample = null)
+                        it.copy(instrument = choice.instrument, variant = choice.variant, source = choice.source, pitch = choice.pitch, sample = null, plaits = null)
                     }
                     project.channels.firstOrNull { it.id == channelId }?.let { preview(it) }
                 }
@@ -1796,7 +1836,7 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
             val drum = c.pitch?.let { com.mobiledaw.sound.SoundFontLibrary.GM_DRUMS[it] }
             listOfNotNull(preset?.name, drum).joinToString(" · ").ifEmpty { sounds.soundFonts.nameOf(source) }
         }
-        Instrument.MACRO -> sounds.macroPresets.getOrNull(c.variant)?.name
+        Instrument.MACRO -> sounds.macroPresets.getOrNull(c.variant)?.name?.let { if (c.plaits != null) "$it (edited)" else it }
         Instrument.MODELED -> sounds.modeledPresets.getOrNull(c.variant)?.name
         Instrument.MULTISAMPLE -> sounds.sfz.nameOf(c.source)
         else -> null
@@ -4394,6 +4434,8 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
             EffectType.KEY -> Effect(id, type, key = com.mobiledaw.model.KeySettings())
             EffectType.DELAY -> Effect(id, type, delay = com.mobiledaw.model.DelaySettings())
             EffectType.REVERB -> Effect(id, type, reverb = com.mobiledaw.model.ReverbSettings())
+            EffectType.TAPE -> Effect(id, type, tape = com.mobiledaw.model.TapeSettings())
+            EffectType.CONSOLE -> Effect(id, type, console = com.mobiledaw.model.ConsoleSettings())
         }
         updateMixerTrack(trackId) { it.copy(effects = it.effects + fx) }
         openEffect = trackId to id

@@ -4,6 +4,8 @@
 #include <cstdio>
 #include <set>
 
+#include "fx/AirConsole.h"
+#include "fx/AirTape.h"
 #include "fx/Delay.h"
 #include "fx/KeyDetector.h"
 #include "fx/Mixer.h"
@@ -193,10 +195,63 @@ Spec delaySpec() {
     return s;
 }
 
+// Tape (Airwindows ToTape6): {input dB, soften, head bump, flutter, output dB, mix}.
+Spec tapeSpec() {
+    Spec s;
+    s.name = "Tape (Airwindows ToTape6)";
+    s.type = kFxTape;
+    s.make = soundcheck::make<AirTape>();
+    // Our defaults: the original's, but head bump 30% and output -4 dB. ToTape6's curve has a
+    // small-signal gain of pi/2 (+3.9 dB), so at its own defaults it is ~4 dB louder than
+    // bypass (+8 dB in the lows); the playbook wants defaults within a dB or two.
+    s.typical = {0, 0.5f, 0.3f, 0.5f, -4, 1};
+    s.extreme = {12, 1, 1, 1, 12, 1};
+    s.neutral = {0, 0.5f, 0.3f, 0.5f, -4, 0};  // mix 0: only the 4x resampling remains
+    s.nullDb = -80;  // same resampling filter as the Soft Clipper
+    s.maxGainDb = 3.5;  // the head bump: about +3 dB below 150 Hz is what it is for
+    // The head bump settles slowly (our leak has a 30 ms time constant).
+    s.tailSeconds = 2.0;
+    s.jumps = {{kTapeInput, 0, 9, "input jumps 0 -> +9 dB"},
+               {kTapeSoften, 0.5f, 1, "soften jumps 50% -> 100%"},
+               {kTapeBump, 0.5f, 1, "head bump jumps 50% -> 100%"},
+               {kTapeFlutter, 0, 1, "flutter jumps 0 -> 100%"},
+               {kTapeOutput, 0, -9, "output jumps 0 -> -9 dB"},
+               {kTapeMix, 1, 0.3f, "mix jumps 100% -> 30%"}};
+    // Hot tape: +9 dB into the curve, no flutter so the tone stays clean for the measurement.
+    s.aliasParams = {9, 0.5f, 0.3f, 0, -4, 1};
+    s.aliasDb = -60;
+    s.printResponse = false;
+    s.cpuPct = 6.0;  // 4x saturation (budget 4%): measured 3.2% typical, 3.9% extreme; room for slow CI
+    return s;
+}
+
+// Console (Airwindows Channel9): {voicing 0..4, drive 0..1, output gain 0..1}.
+Spec consoleSpec() {
+    Spec s;
+    s.name = "Console (Airwindows Channel9)";
+    s.type = kFxConsole;
+    s.make = soundcheck::make<AirConsole>();
+    s.typical = {0, 0.5f, 1};
+    s.extreme = {4, 1, 1};
+    // No neutral setting: like a real desk, the high-pass and slew limit are always there
+    // (use the slot's bypass to compare).
+    s.maxGainDb = 3.5;  // Drive 100% is the full Spiral curve, which has +2 dB small-signal gain
+    s.tailSeconds = 1.0;
+    s.jumps = {{kConsoleDrive, 0.2f, 1, "drive jumps 40% -> 200%"},
+               {kConsoleOutput, 1, 0.3f, "output jumps 1 -> 0.3"},
+               {kConsoleType, 0, 4, "voicing jumps warm -> small desk"}};
+    // The hardest-edged desk (lowest slew limit) at full drive.
+    s.aliasParams = {4, 1, 1};
+    s.aliasDb = -60;
+    s.printResponse = false;
+    s.cpuPct = 5.0;  // 8x for the slew clamp's corner: measured ~3.5%
+    return s;
+}
+
 }  // namespace
 
 int main() {
-    const std::vector<Spec> specs = {eqSpec(), clipSpec(), pitchSpec(), keySpec(), delaySpec(), reverbSpec()};
+    const std::vector<Spec> specs = {eqSpec(), clipSpec(), pitchSpec(), keySpec(), delaySpec(), reverbSpec(), tapeSpec(), consoleSpec()};
     soundcheck::Bench bench;
     std::set<int> covered;
     for (const auto& s : specs) {

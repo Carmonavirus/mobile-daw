@@ -34,6 +34,7 @@ enum class Instrument(
 
     // Extra engines (cpp/SoundEngines.h). [Channel.variant] picks the preset, [Channel.source] the file.
     SOUNDFONT(9, "SoundFont", false, 60, addable = false),
+    /** Plaits synthesis models (MIT, Emilie Gillet); [Channel.variant] is the preset, [Channel.plaits] an edited sound. */
     MACRO(10, "Macro", false, 60, addable = false),
     MODELED(11, "Modeled", false, 60, addable = false),
     MULTISAMPLE(12, "Multisample", false, 60, addable = false),
@@ -97,6 +98,8 @@ data class Channel(
     val normalize: Boolean = false,
     /** For [Instrument.WAVETABLE]: the synth's sound. Null means the default ("Init") sound. */
     val synth: SynthPatch? = null,
+    /** For [Instrument.MACRO]: the channel's own Plaits sound; null plays preset [variant] as it is. */
+    val plaits: PlaitsPatch? = null,
     /** Extra engines: preset index (SoundFont preset, Macro/Modeled preset). */
     val variant: Int = 0,
     /** Extra engines: the SoundFont or SFZ the channel plays (see SoundSources), else null. */
