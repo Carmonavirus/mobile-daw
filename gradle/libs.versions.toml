@@ -10,6 +10,7 @@ oboe = "1.9.0"
 documentfile = "1.0.1"
 playServicesAuth = "21.2.0"
 playServicesCodeScanner = "16.1.0"
+playServicesMlkitText = "19.0.1"
 junit = "4.13.2"
 
 [libraries]
@@ -27,6 +28,7 @@ kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-
 androidx-documentfile = { group = "androidx.documentfile", name = "documentfile", version.ref = "documentfile" }
 play-services-auth = { group = "com.google.android.gms", name = "play-services-auth", version.ref = "playServicesAuth" }
 play-services-code-scanner = { group = "com.google.android.gms", name = "play-services-code-scanner", version.ref = "playServicesCodeScanner" }
+play-services-mlkit-text = { group = "com.google.android.gms", name = "play-services-mlkit-text-recognition", version.ref = "playServicesMlkitText" }
 oboe = { group = "com.google.oboe", name = "oboe", version.ref = "oboe" }
 
 junit = { group = "junit", name = "junit", version.ref = "junit" }

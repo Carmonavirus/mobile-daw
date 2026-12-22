@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.48", "2026-12-22T13:30:00Z",
+            listOf(
+                "New in the piano roll: Photo. Take a picture of a piano roll, like FL Studio paused on a YouTube video (or pick a screenshot), and its notes land in this sound's piano roll. The picture is straightened for you, and what was read is drawn on top so you can check it: tap a note to leave it out, nudge the pitch or octave, drag bar markers 1 and 2 onto the picture's bar lines if the timing is off, and pick the snap. On the phone it also reads FL's note names (C5…) and bar numbers for the exact pitch and timing. One Undo takes it all back.",
+            ),
+        ),
+        Release(
             "0.12.47", "2026-12-22T12:30:00Z",
             listOf(
                 "New mixer effects from Airwindows (free, MIT licence): Tape, a tape machine with Input drive, Soften, Head bump, Flutter, Output and Mix, plus presets from Subtle to Lo-fi wobble; and Console, analog desk colour with five desk voicings, Drive and Output. Add them from + Add effect on any mixer track, the master or a channel.",
