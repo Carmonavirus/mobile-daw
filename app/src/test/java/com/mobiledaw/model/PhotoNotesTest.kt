@@ -91,6 +91,82 @@ class PhotoNotesTest {
         assertEquals(expected(), notes.map { Triple(it.pitch, it.start, it.length) }.toSet())
     }
 
+
+    /**
+     * marc's FL screenshot (2026-12-22, a YouTube video paused on FL's piano roll), redrawn:
+     * pale lavender notes with faint borders and their names at the start, every grid line
+     * equally faint (bars look like beats), white keyboard, 4 bars numbered 1–5 on top.
+     * It read as ~16 bars before: the notes weren't colourful enough and bars came from beats.
+     */
+    private val marcsNotes = listOf(
+        "B6" to (10 to 12), "A6" to (14 to 12), "Ab6" to (4 to 9), "Ab6" to (24 to 16), "Gb6" to (40 to 14),
+        "E6" to (0 to 9), "E6" to (46 to 14), "D6" to (50 to 7), "D6" to (58 to 4), "Db6" to (28 to 16),
+        "Db6" to (54 to 10), "B5" to (16 to 16), "B5" to (40 to 16), "A5" to (6 to 9), "A5" to (33 to 16),
+        "A5" to (49 to 9), "Ab5" to (0 to 12), "Ab5" to (20 to 16), "Ab5" to (56 to 4), "Gb5" to (32 to 16),
+        "Gb5" to (48 to 14), "E5" to (6 to 9), "E5" to (18 to 16), "D5" to (34 to 16), "D5" to (50 to 14),
+        "Db5" to (4 to 12), "Db5" to (16 to 16), "A4" to (0 to 12), "B3" to (32 to 16), "B3" to (48 to 16),
+        "A3" to (16 to 16), "Gb3" to (0 to 12),
+    )
+
+    private fun drawMarcs(): Pair<Roll, List<PhotoWord>> {
+        val w = 1665; val h = 1080; val x0 = 100; val top = 163; val rowH = 18.27f; val step = 24.15f
+        val px = IntArray(w * h) { rgb(22, 24, 23) }
+        fun rect(a: Int, t: Int, b: Int, bt: Int, c: Int) {
+            for (y in maxOf(0, t)..minOf(h - 1, bt)) for (x in maxOf(0, a)..minOf(w - 1, b)) px[y * w + x] = c
+        }
+        // Every step line alike, darker than the background.
+        var s = 0
+        while (x0 + s * step < w) { val x = (x0 + s * step).toInt(); rect(x, 60, x, 960, rgb(12, 14, 13)); s++ }
+        // Keyboard and the tab above it.
+        rect(10, 60, 97, 960, rgb(225, 225, 228))
+        for (k in 0 until 26) rect(10, 90 + k * 36, 66, 100 + k * 36, rgb(30, 30, 32))
+        rect(12, 10, 97, 55, rgb(206, 201, 224))
+        rect(100, 36, 107, 46, rgb(206, 201, 224)) // playhead arrow
+        val words = ArrayList<PhotoWord>()
+        for ((name, at) in marcsNotes) {
+            val (st, len) = at
+            val pitch = PhotoNotes.flPitch(name)!!
+            val y = (top + (83 - pitch) * rowH).toInt()
+            val a = (x0 + st * step).toInt(); val b = (x0 + (st + len) * step).toInt() - 1
+            rect(a, y - 8, b, y + 8, rgb(190, 186, 206))
+            rect(a + 1, y - 7, b - 1, y + 7, rgb(206, 201, 224))
+            // The name: a few grey glyph strokes at the start.
+            for (g in 0 until 3) rect(a + 3 + g * 5, y - 4, a + 5 + g * 5, y + 4, rgb(120, 116, 135))
+            words += PhotoWord(name, a + 2f, y - 5f, a + 18f, y + 5f)
+        }
+        for (n in 2..5) words += PhotoWord("$n", x0 + (n - 1) * 16 * step + 2, 40f, x0 + (n - 1) * 16 * step + 9, 50f)
+        // Velocity stems under the roll.
+        for ((_, at) in marcsNotes) { val x = (x0 + at.first * step).toInt(); rect(x, 1020, x + 1, 1080, rgb(200, 200, 205)) }
+        return Roll(w, h, px) to words
+    }
+
+    private fun marcsExpected() = marcsNotes.map { (name, at) ->
+        Triple(PhotoNotes.flPitch(name)!!, at.first * TICKS_PER_STEP, at.second * TICKS_PER_STEP)
+    }.toSet()
+
+    @Test
+    fun marcsScreenshotFourBarsWithoutText() {
+        val (roll, _) = drawMarcs()
+        val scan = PhotoNotes.scan(roll.px, roll.w, roll.h)!!
+        assertEquals(24.15f * 16, scan.barWidth, 3f)
+        val got = PhotoNotes.toNotes(scan, TICKS_PER_STEP).map { Triple(it.pitch, it.start, it.length) }.toSet()
+        // No text reader: same tune, pitch may sit in another octave/key.
+        val shift = marcsExpected().minOf { it.first } - got.minOf { it.first }
+        assertEquals(marcsExpected(), got.map { Triple(it.first + shift, it.second, it.third) }.toSet())
+    }
+
+    @Test
+    fun marcsScreenshotWithNamesAndBarNumbers() {
+        val (roll, words) = drawMarcs()
+        // The phone's reader sometimes drops the flat or reads it as ♭: the majority wins.
+        val noisy = words.mapIndexed { i, wd -> if (i % 5 == 2) wd.copy(text = wd.text.replace("b", "")) else if (i % 5 == 3) wd.copy(text = wd.text.replace("b", "♭")) else wd }
+        val scan = PhotoNotes.scan(roll.px, roll.w, roll.h, noisy)!!
+        assertTrue(scan.pitchFromText)
+        assertTrue(scan.barsFromText)
+        val got = PhotoNotes.toNotes(scan, TICKS_PER_STEP).map { Triple(it.pitch, it.start, it.length) }.toSet()
+        assertEquals(marcsExpected(), got)
+    }
+
     @Test
     fun flNoteNames() {
         assertEquals(60, PhotoNotes.flPitch("C5"))
