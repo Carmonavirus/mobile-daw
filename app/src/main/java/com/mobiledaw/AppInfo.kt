@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.48", "2026-12-22T13:00:00Z",
+            listOf(
+                "Piano chords sound clean now. SoundFont instruments (Grand Piano, strings, pads...) played so loud that a single note was already near the top, so a chord overloaded the output and got squashed, which sounded crushed. Pitched SoundFont notes now play about 8 dB lower, leaving room for big chords like a DAW does. Drum hits keep their level. Turn the channel up if a lone melody feels quiet.",
+            ),
+        ),
+        Release(
             "0.12.47", "2026-12-22T12:30:00Z",
             listOf(
                 "New mixer effects from Airwindows (free, MIT licence): Tape, a tape machine with Input drive, Soften, Head bump, Flutter, Output and Mix, plus presets from Subtle to Lo-fi wobble; and Console, analog desk colour with five desk voicings, Drive and Output. Add them from + Add effect on any mixer track, the master or a channel.",
