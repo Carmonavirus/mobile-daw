@@ -647,15 +647,18 @@ private fun ChannelRow(
                 val soundName = channel.sample?.substringAfterLast('/')?.substringBeforeLast('.')
                     ?: vm.soundLabel(channel)
                     ?: channel.instrument.label.lowercase()
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    soundName,
-                    fontSize = 11.sp,
-                    color = DawColors.Muted,
-                    maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
+                // Named after its sound already: no need to say it twice.
+                if (!soundName.startsWith(channel.name.trim(), ignoreCase = true)) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        soundName,
+                        fontSize = 11.sp,
+                        color = DawColors.Muted,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                }
             }
             Text(
                 "♪",

@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.51", "2026-12-22T17:30:00Z",
+            listOf(
+                "Channel names follow their sound now. Swap a channel to Bell Piano and it's called Bell Piano, not the old sound's name. If you want a name of your own, untick \"Keep the sound's original name\" in the sound picker or in ⋯ → Rename and type it; that name then stays when you swap sounds. Ticking it again puts the sound's name back.",
+            ),
+        ),
+        Release(
             "0.12.50", "2026-12-22T16:00:00Z",
             listOf(
                 "Piano roll Photo reads FL screenshots properly now. Pale notes (like FL's lavender and white note colours) are found, the bars come out right (16 steps to a bar, so a 4-bar riff is 4 bars, not 16), two touching notes on the same key are split at the name FL writes on each one, and the keyboard, toolbar and playhead arrow no longer count as notes. On the phone, names like A♭6 are read even when the ♭ is missed now and then.",
