@@ -92,6 +92,34 @@ You should have received a copy of the GNU General Public License
 along with stm32loader; see the file COPYING3.  If not see
 <http://www.gnu.org/licenses/>.```
 
+## Airwindows
+
+The Tape and Console mixer effects are ports of the Airwindows plugins ToTape6 and Channel9, by Chris Johnson. Source: https://github.com/airwindows/airwindows. Location: `app/src/main/cpp/fx/AirTape.*` and `app/src/main/cpp/fx/AirConsole.*`. Modified for Mobile DAW: oversampled, smoothed parameters, no output dither, deterministic flutter, renamed console voicings (see the file headers).
+
+```
+MIT License
+
+Copyright (c) 2018 Chris Johnson
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## DaisySP
 
 DSP modules behind the Modeled instruments, by Electrosmith. Source: https://github.com/electro-smith/DaisySP. Location: `app/src/main/cpp/third_party/daisysp`. Only the MIT-licensed modules are compiled; the LGPL modules are not used. Modified for Mobile DAW: the ARM min/max assembly in Utility/dsp.h is only used where the CPU supports it.

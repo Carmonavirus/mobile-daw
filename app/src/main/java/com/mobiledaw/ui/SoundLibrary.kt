@@ -823,6 +823,7 @@ private val BUILT_IN_CREDITS = listOf(
     Triple("GeneralUser GS", "S. Christian Collins", "GeneralUser GS License v2.0: free to use in your music (also commercially) and to include in software."),
     Triple("TinySoundFont", "Bernhard Schelling", "MIT licence. Plays the SoundFont instruments."),
     Triple("Plaits", "Emilie Gillet (Mutable Instruments)", "MIT licence. Synthesis models used by the Macro engine. (Not affiliated with or endorsed by Mutable Instruments.)"),
+    Triple("Airwindows", "Chris Johnson", "MIT licence. The Tape (ToTape6) and Console (Channel9) mixer effects are ports of Airwindows plugins."),
     Triple("DaisySP", "Electrosmith", "MIT licence. Drum, string, modal and FM models in the Modeled engine."),
     Triple("The Synthesis ToolKit (STK)", "Perry R. Cook and Gary P. Scavone", "MIT-style licence. Wind, brass, bowed, sitar and shaker models in the Modeled engine."),
     Triple("Freesound", "Music Technology Group, UPF", "Sounds come from Freesound users under their own licences. The API is used non-commercially."),

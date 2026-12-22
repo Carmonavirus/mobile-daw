@@ -98,6 +98,10 @@ object NativeEngine {
 
     /** What a channel slot plays with an extra engine: preset/model [variant] and SoundFont [bank]. */
     external fun setChannelEngine(slot: Int, instrument: Int, variant: Int, bank: Int)
+    /** A Macro channel's own Plaits sound (PlaitsPatch.toArray()); null goes back to its preset. */
+    external fun setMacroPatch(slot: Int, values: FloatArray?)
+    /** A Macro preset's sound, as PlaitsPatch.toArray() values. */
+    external fun macroPresetPatch(index: Int): FloatArray
     /** A SoundFont drum hit: notes play [key] repitched by their distance from it; -1 plays notes as they are. */
     external fun setChannelDrumKey(slot: Int, key: Int)
     /** Loads a SoundFont from the APK's assets; returns a bank id, or -1. Slow: call off the main thread. */

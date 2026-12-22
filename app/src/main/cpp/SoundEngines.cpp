@@ -98,6 +98,20 @@ void SoundEngines::collectGarbage() {
     }
 }
 
+static_assert(kMacroPatchSize == 8, "Slot::macroPatch size");
+
+void SoundEngines::setMacroPatch(int slot, const float* values, int n) {
+    if (slot < 0 || slot >= kEngineSlots) return;
+    Slot& s = slots_[slot];
+    if (values == nullptr || n < kMacroPatchSize) {
+        s.macroCustom.store(false);
+    } else {
+        for (int i = 0; i < kMacroPatchSize; ++i) s.macroPatch[static_cast<size_t>(i)].store(values[i], std::memory_order_relaxed);
+        s.macroCustom.store(true, std::memory_order_release);
+    }
+    s.macroVersion.fetch_add(1, std::memory_order_release);
+}
+
 void SoundEngines::setChannel(int slot, int instrument, int variant, int bank) {
     if (slot < 0 || slot >= kEngineSlots) return;
     Slot& s = slots_[slot];
@@ -247,9 +261,13 @@ void SoundEngines::noteOn(int slot, int pitch, float velocity, int64_t gateSampl
                     target = pool[0].get();
                     for (auto& v : pool) if (v->age > target->age) target = v.get();
                 }
-                target->start(slot, variant, pitch, velocity, gate);
+                return target;
             };
-            if (instrument == kMacro) pick(macro_); else pick(model_);
+            if (instrument == kMacro) {
+                pick(macro_)->start(slot, macroPatchOf(s, variant), pitch, velocity, gate);
+            } else {
+                pick(model_)->start(slot, variant, pitch, velocity, gate);
+            }
             break;
         }
         case kMultiSample: {
@@ -292,6 +310,13 @@ void SoundEngines::noteOn(int slot, int pitch, float velocity, int64_t gateSampl
         default:
             break;
     }
+}
+
+MacroPatch SoundEngines::macroPatchOf(const Slot& s, int variant) {
+    if (!s.macroCustom.load(std::memory_order_acquire)) return MacroVoice::presetPatch(variant);
+    float v[kMacroPatchSize];
+    for (int i = 0; i < kMacroPatchSize; ++i) v[i] = s.macroPatch[static_cast<size_t>(i)].load(std::memory_order_relaxed);
+    return MacroPatch::fromFloats(v);
 }
 
 void SoundEngines::releaseAll() {
@@ -352,6 +377,13 @@ void SoundEngines::renderBlock(int slotIndex) {
         if (s.font->maxVoiceNum && tsf_active_voice_count(s.font) > 0) {
             tsf_render_float(s.font, out, kEngineBlock, 1);
         }
+    }
+    const int macroVersion = s.macroVersion.load(std::memory_order_acquire);
+    if (macroVersion != s.macroSeen) {
+        // The channel's Macro knobs moved: sounding notes follow (all but the model).
+        s.macroSeen = macroVersion;
+        const MacroPatch patch = macroPatchOf(s, s.variant.load());
+        for (auto& v : macro_) if (v->active && v->slot == slotIndex) v->updatePatch(patch);
     }
     for (auto& v : macro_) if (v->active && v->slot == slotIndex) v->render(out, kEngineBlock);
     for (auto& v : model_) if (v->active && v->slot == slotIndex) v->render(out, kEngineBlock);
