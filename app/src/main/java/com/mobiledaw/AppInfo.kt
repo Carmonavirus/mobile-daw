@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.50", "2026-12-22T16:00:00Z",
+            listOf(
+                "Piano roll Photo reads FL screenshots properly now. Pale notes (like FL's lavender and white note colours) are found, the bars come out right (16 steps to a bar, so a 4-bar riff is 4 bars, not 16), two touching notes on the same key are split at the name FL writes on each one, and the keyboard, toolbar and playhead arrow no longer count as notes. On the phone, names like A♭6 are read even when the ♭ is missed now and then.",
+            ),
+        ),
+        Release(
             "0.12.49", "2026-12-22T13:30:00Z",
             listOf(
                 "New in the piano roll: Photo. Take a picture of a piano roll, like FL Studio paused on a YouTube video (or pick a screenshot), and its notes land in this sound's piano roll. The picture is straightened for you, and what was read is drawn on top so you can check it: tap a note to leave it out, nudge the pitch or octave, drag bar markers 1 and 2 onto the picture's bar lines if the timing is off, and pick the snap. On the phone it also reads FL's note names (C5…) and bar numbers for the exact pitch and timing. One Undo takes it all back.",

@@ -89,9 +89,16 @@ suspend fun readPhotoText(image: ImageBitmap): List<PhotoWord> = suspendCancella
         recognizer.process(InputImage.fromBitmap(image.asAndroidBitmap(), 0))
             .addOnSuccessListener { text ->
                 val words = ArrayList<PhotoWord>()
-                for (block in text.textBlocks) for (line in block.lines) for (el in line.elements) {
-                    val box = el.boundingBox ?: continue
-                    words += PhotoWord(el.text, box.left.toFloat(), box.top.toFloat(), box.right.toFloat(), box.bottom.toFloat())
+                for (block in text.textBlocks) for (line in block.lines) {
+                    for (el in line.elements) {
+                        val box = el.boundingBox ?: continue
+                        words += PhotoWord(el.text, box.left.toFloat(), box.top.toFloat(), box.right.toFloat(), box.bottom.toFloat())
+                    }
+                    // FL's "A♭6" can come back as two words ("A" "♭6"): the whole line counts too.
+                    val box = line.boundingBox
+                    if (line.elements.size > 1 && box != null) {
+                        words += PhotoWord(line.text.replace(" ", ""), box.left.toFloat(), box.top.toFloat(), box.right.toFloat(), box.bottom.toFloat())
+                    }
                 }
                 recognizer.close()
                 if (cont.isActive) cont.resume(words)
