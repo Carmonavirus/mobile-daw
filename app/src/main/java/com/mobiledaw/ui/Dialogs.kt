@@ -181,7 +181,7 @@ fun ProjectsDialog(vm: DawViewModel, onDismiss: () -> Unit) {
             }
         }
         Spacer(Modifier.height(6.dp))
-        // Phone ⇄ laptop in one scan: the project and all its sounds go straight across.
+        // Phone ⇄ friend's phone or laptop in one scan: the project and all its sounds go across.
         TextAction("Transfer by QR", strong = true) { onDismiss(); vm.openQr() }
         Spacer(Modifier.height(4.dp))
         LazyColumn(Modifier.heightIn(max = 280.dp)) {
@@ -300,14 +300,23 @@ fun ProjectShareDialog(vm: DawViewModel) {
             Spacer(Modifier.height(8.dp))
             val activity = androidx.compose.ui.platform.LocalContext.current
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                // Straight to a laptop or another phone: scan the code it shows.
-                TextAction("Send by QR") {
+                if (vm.qrCanScan) {
+                    // A friend's phone: a code appears here and their Mobile DAW scans it.
+                    TextAction("QR to a friend") {
+                        vm.closeProjectShare()
+                        vm.openQr()
+                        vm.qrSend(state.name, activity, showCode = true)
+                    }
+                }
+                // Straight to a laptop: scan the code it shows (the web app shows one instead).
+                TextAction(if (vm.qrCanScan) "QR to computer" else "Send by QR") {
                     vm.closeProjectShare()
                     vm.openQr()
                     vm.qrSend(state.name, activity)
                 }
-                TextAction("Done") { vm.closeProjectShare() }
             }
+            Spacer(Modifier.height(8.dp))
+            TextAction("Done") { vm.closeProjectShare() }
         }
     }
 }

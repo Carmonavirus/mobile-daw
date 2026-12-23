@@ -4079,8 +4079,18 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
      * one to the other. See transfer/QrLink.kt and assets/qr/qr-transfer.js.
      */
     sealed interface QrState {
-        /** Pick a project to send, or Receive. [forCode]: a scanned code waiting for a project. */
-        data class Menu(val showCode: Boolean = false, val forCode: String? = null, val picking: Boolean = false, val fl: Boolean = false) : QrState
+        /**
+         * Pick a project to send, or Receive. [forCode]: a scanned code waiting for a project.
+         * [friend]: "Send to a friend" (phone to phone): the picked project shows a code for the
+         * friend's phone to scan.
+         */
+        data class Menu(
+            val showCode: Boolean = false,
+            val forCode: String? = null,
+            val picking: Boolean = false,
+            val fl: Boolean = false,
+            val friend: Boolean = false,
+        ) : QrState
         /** This device shows [code] and waits. [role] is what this device does: "send" or "receive". */
         data class Showing(val code: String, val role: String, val project: String?) : QrState {
             val link: String get() = com.mobiledaw.transfer.qrLink(code, role)
@@ -4122,6 +4132,12 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         qr = m.copy(picking = picking)
     }
 
+    /** "Send to a friend": pick a project, then this phone shows a code for theirs to scan. */
+    fun qrToFriend() {
+        val m = qr as? QrState.Menu ?: QrState.Menu()
+        qr = m.copy(picking = true, showCode = true, friend = true)
+    }
+
     fun setQrShowCode(show: Boolean) {
         val m = qr as? QrState.Menu ?: return
         qr = m.copy(showCode = show)
@@ -4131,10 +4147,10 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
      * Sends a saved project: packs it, then scans the other device's code (phone) or shows a
      * code for it to scan (web, or "Show a code instead").
      */
-    fun qrSend(name: String, activity: android.content.Context) {
+    fun qrSend(name: String, activity: android.content.Context, showCode: Boolean? = null) {
         val menu = qr as? QrState.Menu
         val forCode = menu?.forCode
-        val show = menu?.showCode == true || !qrCanScan
+        val show = showCode ?: (menu?.showCode == true) || !qrCanScan
         val current = isCurrentProject(name)
         if (current) saveNow()
         val p = (if (current) project else store.load(name)) ?: run {
@@ -4265,9 +4281,12 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Receives a project: scans the sender's code (phone) or shows a code (web). */
-    fun qrReceive(activity: android.content.Context) {
-        val show = (qr as? QrState.Menu)?.showCode == true || !qrCanScan
+    /**
+     * Receives a project: scans the sender's code (phone) or shows a code (web). [showCode]
+     * overrides the menu's "Show a code instead" ("Get from a friend" always scans).
+     */
+    fun qrReceive(activity: android.content.Context, showCode: Boolean? = null) {
+        val show = showCode ?: ((qr as? QrState.Menu)?.showCode == true) || !qrCanScan
         qrRole = "receive"
         qrProject = null
         ++qrSession
@@ -4308,8 +4327,8 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
                             } else if (theirRole == role) {
                                 qr = QrState.Done(
                                     "Both devices want to ${if (role == "send") "send" else "receive"}",
-                                    if (role == "send") "The other device is set to send too. To get its project, choose \"Computer → this phone\" here and scan again. To send yours, choose \"Phone → this computer\" over there."
-                                    else "The other device is waiting to receive a project. Choose \"This phone → computer\" here, pick the project and scan again.",
+                                    if (role == "send") "The other device is set to send too. To get its project, choose \"Get from a friend\" (or \"Computer → this phone\") here and scan again."
+                                    else "The other device is waiting for a project too. On the phone with the project, choose \"Send to a friend\" and pick it, then scan that code here.",
                                     false,
                                 )
                             } else go(code)
