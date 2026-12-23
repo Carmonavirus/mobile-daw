@@ -3,6 +3,9 @@
 #include "QrReceiver.h"
 #include "ReceivedProject.h"
 
+/** The PeerJS pairing server (0.peerjs.com, or MDL_PAIRING_SERVER=host:port for tests). */
+mdl::PairingServer mdlPairingServer();
+
 /**
  * What the plugin window shows, kept by the plugin instance (so closing the window doesn't stop a
  * transfer). Everything here runs on the message thread; the link's events are hopped over.
@@ -29,6 +32,8 @@ public:
 
     /** Shows a code unless one is up, a transfer runs or a project is shown. */
     void begin();
+    /** Drops a code that is up (the other tab was opened); a transfer that runs goes on. */
+    void pause();
     /** Leaves the shown project and waits for the next one. */
     void receiveAnother();
     /** Shows an earlier project again (plugin state restored with a saved FL project). */

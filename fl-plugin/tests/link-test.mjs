@@ -3,6 +3,8 @@
 // PeerServer instead of the free PeerJS cloud one.
 //  1. A 6 MB "FL package" goes phone -> plugin byte for byte, and the phone hears the plugin's answer.
 //  2. A phone that is set to receive is told what to do instead.
+//  3. FL Studio -> phone: the plugin shows a "send" code and a 5 MB project goes to a receiving
+//     phone byte for byte; the plugin hears the phone's answer.
 // Usage: node fl-plugin/tests/link-test.mjs <mdl-receive binary>
 //        (needs: npm install --no-save playwright peer@1.0.2)
 import http from 'node:http';
@@ -48,8 +50,8 @@ const signalPort = signal.address().port;
 const browser = await chromium.launch({ args: ['--disable-features=WebRtcHideLocalIpsWithMdns'] });
 
 /** Starts the receiver; resolves its link and collects its lines. */
-function receiver(out) {
-  const proc = spawn(cli, [out, '--server', `127.0.0.1:${signalPort}`, '--insecure-ws', '--no-ice'], { stdio: ['ignore', 'pipe', 'inherit'] });
+function receiver(out, extra = []) {
+  const proc = spawn(cli, [...(Array.isArray(out) ? out : [out]), ...extra, '--server', `127.0.0.1:${signalPort}`, '--insecure-ws', '--no-ice'], { stdio: ['ignore', 'pipe', 'inherit'] });
   const lines = [];
   let onLine = () => {};
   let buf = '';
@@ -84,15 +86,28 @@ async function phone(code, role, bytes) {
     window.DAW_QR_SERVER = { host: '127.0.0.1', port, path: '/', secure: false, config: { iceServers: [] } };
     const data = bytes ? Uint8Array.from(atob(bytes), (c) => c.charCodeAt(0)) : new Uint8Array(0);
     window.events = [];
+    window.got = [];
     window.QrTransfer.start({
       event: (j) => window.events.push(JSON.parse(j)),
       read: (o, n) => data.subarray(o, o + n),
-      begin: () => {}, write: () => {}, finish: () => {},
+      begin: (m) => { window.meta = m; },
+      write: (b) => { window.got.push(b.slice()); },
+      finish: () => {
+        // What the phone app does after importing: answer the sender.
+        let n = 0;
+        for (const b of window.got) n += b.length;
+        const all = new Uint8Array(n);
+        let o = 0;
+        for (const b of window.got) { all.set(b, o); o += b.length; }
+        window.received = btoa(Array.from(all, (c) => String.fromCharCode(c)).join(''));
+        window.QrTransfer.reply(true, 'Test: open on the phone.');
+      },
     }, { code, role, name: 'Test song', size: data.length, sounds: 3 });
   }, { port: signalPort, code, role, bytes: bytes ? bytes.toString('base64') : null });
   return {
     until: (t, ms = 60000) => p.waitForFunction((t) => window.events.find((e) => e.t === t || e.t === 'failed'), t, { timeout: ms })
       .then((h) => h.jsonValue()),
+    received: () => p.evaluate(() => ({ b64: window.received, meta: window.meta })),
     close: () => ctx.close(),
   };
 }
@@ -125,6 +140,36 @@ try {
   check(pf.t === 'failed', `the phone stops too (${pf.text})`);
   await r2.exited;
   await ph2.close();
+
+  // ---------------------------------------------------------------- 3. plugin -> phone
+  const project = crypto.randomBytes(5 * 1024 * 1024 + 77);
+  const zip = path.join(tmp, 'FL song (Mobile DAW).zip');
+  fs.writeFileSync(zip, project);
+  const r3 = receiver(['--send', zip], ['--name', 'FL song']);
+  const link3 = (await r3.wait('LINK ')).slice(5);
+  const m3 = /^mobiledaw:\/\/qr\/([a-z0-9]{12})\/send$/.exec(link3);
+  check(!!m3, `the plugin shows a send code (${link3})`);
+  const ph3 = await phone(m3[1], 'receive', null);
+  const rec = await ph3.until('received');
+  check(rec.t === 'received', `the phone got the whole project (${JSON.stringify(rec)})`);
+  const saved3 = await r3.wait('SAVED ');
+  check(saved3 === 'SAVED ok Test: open on the phone.', `the plugin hears the phone's answer (${saved3})`);
+  check(r3.lines.includes('SENT'), 'the plugin said everything was sent');
+  const back = await ph3.received();
+  check(back.meta && back.meta.name === 'FL song' && back.meta.size === project.length, `the phone was told the name and size (${JSON.stringify(back.meta)})`);
+  const bytes3 = Buffer.from(back.b64 || '', 'base64');
+  check(bytes3.length === project.length && bytes3.equals(project), `the ${project.length} bytes reached the phone byte for byte`);
+  check((await r3.exited) === 0, 'the sender finished cleanly');
+  await ph3.close();
+
+  // ---------------------------------------------------------------- 4. phone set to send scans a send code
+  const r4 = receiver(['--send', zip]);
+  const link4 = (await r4.wait('LINK ')).slice(5);
+  const ph4 = await phone(link4.split('/')[3], 'send', Buffer.from('x'));
+  const f4 = await r4.wait('FAILED ');
+  check(/FL Studio → this phone/.test(f4), `a phone set to send is told what to choose (${f4})`);
+  await r4.exited;
+  await ph4.close();
 } catch (e) {
   check(false, e.message);
 } finally {

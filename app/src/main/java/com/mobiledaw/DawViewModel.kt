@@ -4317,6 +4317,13 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
                                 // straight away when "This phone → FL Studio" was picked (its
                                 // options were just shown), else after showing them.
                                 if (role == "fl") qrSendToFl(code) else qr = QrState.Menu(forCode = code, fl = true)
+                            } else if (role == "fl" && theirRole == "send") {
+                                qr = QrState.Done(
+                                    "That code sends to this phone",
+                                    "That code is waiting to send a project here (from FL Studio or another device). " +
+                                        "Choose \"FL Studio → this phone\" and scan it again.",
+                                    false,
+                                )
                             } else if (role == "fl") {
                                 qr = QrState.Done(
                                     "That's not the FL Studio plugin",

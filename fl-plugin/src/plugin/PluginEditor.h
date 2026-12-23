@@ -46,9 +46,24 @@ private:
     std::vector<int> rowY_, rowH_;
     int height_ = 0;
 };
+/** FL Studio -> phone: the files picked for sending, each with a remove button. */
+class SendList : public juce::Component {
+public:
+    std::function<void(const juce::File&)> onRemove;
+    void show(const juce::File& flp, const juce::Array<juce::File>& files);
+    int idealHeight() const { return static_cast<int>(rows_.size()) * 36; }
+    void resized() override;
+    void paint(juce::Graphics& g) override;
+
+private:
+    struct Row { juce::File file; juce::String kind; std::unique_ptr<juce::TextButton> remove; };
+    std::vector<Row> rows_;
+};
 } // namespace mdlui
 
-class LinkEditor : public juce::AudioProcessorEditor, private juce::ChangeListener {
+class LinkEditor : public juce::AudioProcessorEditor,
+                   public juce::FileDragAndDropTarget,
+                   private juce::ChangeListener {
 public:
     explicit LinkEditor(LinkProcessor&);
     ~LinkEditor() override;
@@ -56,9 +71,21 @@ public:
     void paint(juce::Graphics&) override;
     void resized() override;
 
+    bool isInterestedInFileDrag(const juce::StringArray&) override { return true; }
+    void fileDragEnter(const juce::StringArray&, int, int) override { dragOver_ = true; repaint(); }
+    void fileDragExit(const juce::StringArray&) override { dragOver_ = false; repaint(); }
+    void filesDropped(const juce::StringArray& files, int, int) override;
+
 private:
     void changeListenerCallback(juce::ChangeBroadcaster*) override { refresh(); }
     void refresh();
+    void showTab(int tab);
+    void paintReceive(juce::Graphics& g, juce::Rectangle<int> r);
+    void paintSend(juce::Graphics& g, juce::Rectangle<int> r);
+    void paintStatus(juce::Graphics& g, juce::Rectangle<int> r, const juce::String& title, const juce::String& text,
+                     float progress, bool failed, bool working);
+    juce::Rectangle<int> content() const;
+    juce::Rectangle<int> dropZone() const;
 
     LinkProcessor& processor_;
     LinkSession& session_;
@@ -66,6 +93,15 @@ private:
     juce::Viewport viewport_;
     mdlui::ProjectList list_;
     juce::TextButton another_{"Receive another project"}, folder_{"Open folder"}, retry_{"Try again"};
+    juce::TextButton toFl_, toPhone_;
+
+    // FL Studio -> phone
+    SendSession& sender_;
+    juce::Viewport sendViewport_;
+    mdlui::SendList sendList_;
+    juce::TextButton send_{"Send to phone"}, choose_, clear_{"Clear"}, back_{"Back"}, again_{"Send again"};
+    std::unique_ptr<juce::FileChooser> chooser_;
+    bool dragOver_ = false;
     juce::TooltipWindow tooltips_{this, 600};
     juce::File shownFolder_;
 

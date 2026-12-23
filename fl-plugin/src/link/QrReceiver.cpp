@@ -25,6 +25,8 @@ constexpr const char* kPeerJsVersion = "1.5.5";   // the PeerJS the phone bundle
 constexpr auto kHeartbeat = std::chrono::seconds(5);
 constexpr auto kConnectTimeout = std::chrono::seconds(30);
 constexpr auto kRetry = std::chrono::seconds(3);
+constexpr size_t kChunk = 64 * 1024;          // same as qr-transfer.js
+constexpr size_t kHighWater = 1024 * 1024;    // pause sending above this much in flight
 
 const char* const kNoServer = "Couldn't reach the pairing server. Check that this computer is online; it tries again by itself.";
 const char* const kNoConnect = "The phone and this computer couldn't connect. Put both on the same Wi-Fi (or the phone on mobile data) and scan again.";
@@ -66,6 +68,13 @@ struct QrReceiver::Impl : std::enable_shared_from_this<QrReceiver::Impl> {
     bool helloSent = false, ready = false, finished = false, done = false, wsOpen = false;
     std::ofstream file;
     int64_t size = 0, got = 0;
+
+    // Sending (FL Studio -> phone).
+    bool sending = false;
+    std::string sendPath, sendName;
+    int sendSounds = 0;
+    std::ifstream source;
+    bool pumping = false, sentAll = false;
     Clock::time_point lastProgress{}, nextHeartbeat{}, connectDeadline = Clock::time_point::max(),
                       closeAt = Clock::time_point::max(), reconnectAt = Clock::time_point::max();
 
@@ -156,6 +165,8 @@ struct QrReceiver::Impl : std::enable_shared_from_this<QrReceiver::Impl> {
         if (p) { p->resetCallbacks(); try { p->close(); } catch (...) {} }
         if (w) { w->resetCallbacks(); try { w->close(); } catch (...) {} }
         if (file.is_open()) file.close();
+        if (source.is_open()) source.close();
+        pumping = sentAll = false;
         remote.clear();
         connectionId.clear();
         helloSent = ready = finished = done = wsOpen = false;
@@ -284,7 +295,7 @@ struct QrReceiver::Impl : std::enable_shared_from_this<QrReceiver::Impl> {
         pc->onStateChange(guard([](Impl* s, rtc::PeerConnection::State st) {
             using S = rtc::PeerConnection::State;
             if (st == S::Failed) s->fail(s->ready ? kDropped : kNoConnect);
-            else if ((st == S::Disconnected || st == S::Closed) && !s->done && !s->finished) s->fail(s->ready ? kDropped : kNoConnect);
+            else if ((st == S::Disconnected || st == S::Closed) && !s->done && !s->waitingOk()) s->fail(s->ready ? s->droppedText() : kNoConnect);
         }));
         pc->onDataChannel(guard([](Impl* s, std::shared_ptr<rtc::DataChannel> channel) { s->attach(std::move(channel)); }));
         if (events.connecting) events.connecting();
@@ -297,16 +308,23 @@ struct QrReceiver::Impl : std::enable_shared_from_this<QrReceiver::Impl> {
         dc = std::move(channel);
         dc->onOpen(guard([](Impl* s) { s->hello(); }));
         dc->onClosed(guard([](Impl* s) {
-            if (!s->done && !s->finished) s->fail(s->ready ? kDropped : "The phone closed the connection.");
+            if (!s->done && !s->waitingOk()) s->fail(s->ready ? s->droppedText() : "The phone closed the connection.");
         }));
         dc->onMessage(guard([](Impl* s, rtc::message_variant msg) { s->onData(std::move(msg)); }));
         if (dc->isOpen()) hello();
     }
 
+    /** Receiving: all bytes are in, a closed connection is fine. Sending: the phone must answer first. */
+    bool waitingOk() const { return finished && !sending; }
+    std::string droppedText() const {
+        if (sending && sentAll) return "The phone hung up before it said the project opened. Look on the phone; if it isn't there, send again.";
+        return sending ? "The connection dropped before the whole project was on the phone. Keep the phone's screen on and try again." : kDropped;
+    }
+
     void hello() {
         if (helloSent || !dc) return;
         helloSent = true;
-        dc->send(json{{"t", "hello"}, {"v", kVersion}, {"role", "receive"}, {"app", "fl"}}.dump());
+        dc->send(json{{"t", "hello"}, {"v", kVersion}, {"role", sending ? "send" : "receive"}, {"app", "fl"}}.dump());
     }
 
     // ---------------------------------------------------------------- the transfer
@@ -318,13 +336,16 @@ struct QrReceiver::Impl : std::enable_shared_from_this<QrReceiver::Impl> {
         const std::string t = m.value("t", "");
         if (t == "hello") {
             if (m.value("v", 0) > kVersion) { fail("The phone has a newer Mobile DAW. Update Mobile DAW Link in FL Studio first."); return; }
-            if (m.value("role", "") != "send") {
-                fail("The phone is set to receive. On the phone choose \"This phone \xE2\x86\x92 FL Studio\" and scan the code again.");
+            if (m.value("role", "") != (sending ? "receive" : "send")) {
+                fail(sending ? "The phone is set to send. On the phone choose \"FL Studio \xE2\x86\x92 this phone\" and scan the code again."
+                             : "The phone is set to receive. On the phone choose \"This phone \xE2\x86\x92 FL Studio\" and scan the code again.");
+                try { dc->send(json{{"t", "bye"}}.dump()); } catch (...) {}
                 return;
             }
             ready = true;
             connectDeadline = Clock::time_point::max();
             if (events.connected) events.connected();
+            if (sending) beginSending();
         } else if (t == "meta") {
             size = m.value("size", int64_t{0});
             got = 0;
@@ -341,9 +362,55 @@ struct QrReceiver::Impl : std::enable_shared_from_this<QrReceiver::Impl> {
             finished = true;
             if (events.progress) events.progress(size, size);
             if (events.received) events.received(path);
+        } else if (t == "saved") {
+            if (!sending) return;
+            done = true;
+            if (events.saved) events.saved(m.value("ok", false), m.value("text", std::string()));
+            closeAt = Clock::now() + std::chrono::milliseconds(500);
         } else if (t == "bye") {
             if (!done) fail("The phone stopped the transfer.");
         }
+    }
+
+    // ---------------------------------------------------------------- sending
+
+    void beginSending() {
+        source.open(std::filesystem::u8path(sendPath), std::ios::binary);
+        if (!source) { fail("The package to send is gone. Make it again."); return; }
+        source.seekg(0, std::ios::end);
+        size = static_cast<int64_t>(source.tellg());
+        source.seekg(0);
+        got = 0;
+        dc->send(json{{"t", "meta"}, {"name", sendName}, {"size", size}, {"sounds", sendSounds}}.dump());
+        dc->setBufferedAmountLowThreshold(kHighWater / 4);
+        dc->onBufferedAmountLow(guard([](Impl* s) { s->pump(); }));
+        pumping = true;
+        pump();
+    }
+
+    /** Sends chunks until the channel's buffer is full; onBufferedAmountLow brings us back. */
+    void pump() {
+        if (!pumping || !dc || !dc->isOpen()) return;
+        std::vector<std::byte> buf(kChunk);
+        while (got < size) {
+            if (dc->bufferedAmount() > kHighWater) return;
+            const auto n = static_cast<size_t>(std::min<int64_t>(static_cast<int64_t>(kChunk), size - got));
+            source.read(reinterpret_cast<char*>(buf.data()), static_cast<std::streamsize>(n));
+            if (static_cast<size_t>(source.gcount()) != n) { fail("Couldn't read the package to send."); return; }
+            dc->send(buf.data(), n);
+            got += static_cast<int64_t>(n);
+            auto now = Clock::now();
+            if (now - lastProgress >= std::chrono::milliseconds(150) || got >= size) {
+                lastProgress = now;
+                if (events.progress) events.progress(got, size);
+            }
+        }
+        pumping = false;
+        source.close();
+        dc->send(json{{"t", "end"}}.dump());
+        finished = true; // the phone may close once it has everything
+        sentAll = true;
+        if (events.sent) events.sent();
     }
 
     void onChunk(const rtc::binary& bytes) {
@@ -375,7 +442,18 @@ QrReceiver::~QrReceiver() { impl->shutdown(); }
 
 void QrReceiver::start() {
     auto* i = impl.get();
-    i->post([i] { i->begin(); });
+    i->post([i] { i->sending = false; i->begin(); });
+}
+
+void QrReceiver::startSending(const std::string& zipPath, const std::string& name, int sounds) {
+    auto* i = impl.get();
+    i->post([i, zipPath, name, sounds] {
+        i->sending = true;
+        i->sendPath = zipPath;
+        i->sendName = name;
+        i->sendSounds = sounds;
+        i->begin();
+    });
 }
 
 void QrReceiver::reply(bool ok, const std::string& text) {

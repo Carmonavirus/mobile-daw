@@ -6,7 +6,9 @@ juce::String megabytes(int64_t bytes) {
     return juce::String(static_cast<double>(bytes) / (1024.0 * 1024.0), 1) + " MB";
 }
 
-mdl::PairingServer pairingServer() {
+} // namespace
+
+mdl::PairingServer mdlPairingServer() {
     mdl::PairingServer s;
     s.caPem = std::string(BinaryData::cacert_pem, static_cast<size_t>(BinaryData::cacert_pemSize));
     // For testing against a local PeerServer: MDL_PAIRING_SERVER=127.0.0.1:9000 (plain ws).
@@ -18,7 +20,6 @@ mdl::PairingServer pairingServer() {
     }
     return s;
 }
-} // namespace
 
 LinkSession::LinkSession() = default;
 
@@ -103,13 +104,20 @@ void LinkSession::begin() {
         ev.failed = [onMain](const std::string& text) {
             onMain([text](LinkSession& s) { s.set(Stage::Failed, "Transfer stopped", juce::String::fromUTF8(text.c_str())); });
         };
-        receiver_ = std::make_unique<mdl::QrReceiver>(pairingServer(), std::move(ev),
+        receiver_ = std::make_unique<mdl::QrReceiver>(mdlPairingServer(), std::move(ev),
                                                       incomingFile().getFullPathName().toStdString());
     }
     link_.clear();
     trouble_.clear();
     set(Stage::Working, "One moment", juce::String::fromUTF8("Making a QR code\u2026"));
     receiver_->start();
+}
+
+void LinkSession::pause() {
+    if (stage_ != Stage::Showing && !(stage_ == Stage::Working && !busy_)) return;
+    if (receiver_ != nullptr) receiver_->stop();
+    link_.clear();
+    set(Stage::Idle);
 }
 
 void LinkSession::receiveAnother() {

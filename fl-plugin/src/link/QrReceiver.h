@@ -8,6 +8,12 @@
 //   phone -> {"t":"meta","name":..,"size":..,"sounds":..}, binary chunks..., {"t":"end"}
 //   us    -> {"t":"saved","ok":true|false,"text":".."}  (after reply())
 //
+// It can also send (FL Studio -> phone): startSending() shows mobiledaw://qr/<code>/send, the
+// phone scans it with "FL Studio -> this phone" (or any receive), and the roles swap:
+//
+//   us    -> {"t":"hello","v":1,"role":"send","app":"fl"}, meta, binary chunks..., end
+//   phone -> {"t":"saved","ok":..,"text":..} once it has opened the project
+//
 // Every event is delivered on the receiver's own worker thread; the plugin hops them to its
 // message thread. Nothing here blocks the caller.
 #include <cstdint>
@@ -40,6 +46,9 @@ struct ReceiverEvents {
     std::function<void(const std::string& path)> received;  // all bytes are in path; call reply()
     std::function<void(const std::string& text)> failed;    // stopped, with a text for the user
     std::function<void(const std::string& text)> trouble;   // can't reach the server; still retrying
+    // Sending only:
+    std::function<void()> sent;                                  // every byte is out; waiting for the phone
+    std::function<void(bool ok, const std::string& text)> saved; // the phone's answer
 };
 
 class QrReceiver {
@@ -53,12 +62,19 @@ public:
 
     /** Registers a fresh code and waits for a phone. Restarts if already running. */
     void start();
+    /**
+     * Registers a fresh code and sends the file at [zipPath] (a Mobile DAW project .zip named
+     * [name], with [sounds] sounds) to the phone that scans it. Restarts if already running.
+     */
+    void startSending(const std::string& zipPath, const std::string& name, int sounds);
     /** After received(): tells the phone how it went, then hangs up. */
     void reply(bool ok, const std::string& text);
     void stop();
 
     /** What the QR code holds. "fl" tells the phone to send the FL Studio package. */
     static std::string link(const std::string& code) { return "mobiledaw://qr/" + code + "/fl"; }
+    /** The QR code while sending: "send" is what any Mobile DAW receives from. */
+    static std::string sendLink(const std::string& code) { return "mobiledaw://qr/" + code + "/send"; }
     static std::string newCode();
 
     struct Impl;
