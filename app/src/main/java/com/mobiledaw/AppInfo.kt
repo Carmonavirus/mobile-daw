@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.55", "2026-12-23T18:00:00Z",
+            listOf(
+                "Send a project to a friend by QR. Projects → Transfer by QR now starts with Send to a friend: pick the project and a QR code appears. Your friend opens Projects → Transfer by QR → Get from a friend in their Mobile DAW and scans it (their camera app works too), and the whole project arrives as it was: every sound it uses, the mixer, effects and settings. It opens as a new project on their phone, so nothing of theirs is overwritten. Both phones need internet. Share on a project also has QR to a friend.",
+            ),
+        ),
+        Release(
             "0.12.54", "2026-12-23T13:45:00Z",
             listOf(
                 "Piano roll Photo starts on the right bar. It now finds the bar numbers above the notes and lines bar 1 up with them, and FL's toolbar icons in the picture are no longer read as notes.",

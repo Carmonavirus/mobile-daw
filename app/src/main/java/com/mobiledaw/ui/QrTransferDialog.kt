@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -47,7 +49,7 @@ fun QrTransferDialog(vm: DawViewModel) {
     val activity = LocalContext.current
     val canScan = vm.qrCanScan
     when (state) {
-        is QrState.Menu -> DawDialog(vm::closeQr, if (state.fl) "Send to FL Studio" else if (state.picking) "Send which project?" else "Transfer by QR") {
+        is QrState.Menu -> DawDialog(vm::closeQr, if (state.fl) "Send to FL Studio" else if (state.picking) (if (state.friend) "Send which project to your friend?" else "Send which project?") else "Transfer by QR") {
             val scanning = canScan && !state.showCode
             // The phone app says phone/computer from the phone's side, the web app from the computer's.
             val here = if (canScan) "this phone" else "this computer"
@@ -55,60 +57,71 @@ fun QrTransferDialog(vm: DawViewModel) {
             if (state.fl) {
                 FlStudioPage(vm, state, activity)
             } else if (!state.picking) {
-                Text(
-                    "Which way? The whole project goes across: its sounds, mixer, master and effects. " +
-                        "It opens as a new project, so nothing is overwritten.",
-                    fontSize = 14.sp,
-                    color = DawColors.InkSoft,
-                )
-                Spacer(Modifier.height(14.dp))
-                DirectionChoice(
-                    "${here.replaceFirstChar { it.uppercase() }} → $there",
-                    "Send a project from here to your $there.",
-                ) { vm.setQrPicking(true) }
-                Spacer(Modifier.height(8.dp))
-                DirectionChoice(
-                    "${there.replaceFirstChar { it.uppercase() }} → $here",
-                    "Get a project from your $there onto this ${if (canScan) "phone" else "computer"}.",
-                ) { vm.qrReceive(activity) }
-                if (canScan) {
+                // Scrolls when the phone is short (landscape): five ways round plus notes.
+                androidx.compose.foundation.layout.Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(
+                        "Which way? The whole project goes across: its sounds, mixer, master and effects. " +
+                            "It opens as a new project, so nothing is overwritten.",
+                        fontSize = 14.sp,
+                        color = DawColors.InkSoft,
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    if (canScan) {
+                        // Phone to phone: this one shows a code, the friend's Mobile DAW scans it.
+                        SectionLabel("FRIEND'S PHONE")
+                        DirectionChoice(
+                            "Send to a friend",
+                            "Pick a project and a QR code appears. Your friend scans it in their Mobile DAW and gets the whole project with all its sounds.",
+                        ) { vm.qrToFriend() }
+                        Spacer(Modifier.height(8.dp))
+                        DirectionChoice(
+                            "Get from a friend",
+                            "Scan the code on your friend's phone and their project opens here, sounds and all.",
+                        ) { vm.qrReceive(activity, showCode = false) }
+                        Spacer(Modifier.height(14.dp))
+                        SectionLabel("COMPUTER")
+                    }
+                    DirectionChoice(
+                        "${here.replaceFirstChar { it.uppercase() }} → $there",
+                        "Send a project from here to your $there.",
+                    ) { vm.setQrPicking(true) }
                     Spacer(Modifier.height(8.dp))
                     DirectionChoice(
-                        "This phone → FL Studio",
-                        "Send the open song's stems, MIDI and sounds to the Mobile DAW Link plugin in FL Studio. Scan the code in its window.",
-                    ) { vm.qrToFl() }
-                    val uri = LocalUriHandler.current
+                        "${there.replaceFirstChar { it.uppercase() }} → $here",
+                        "Get a project from your $there onto this ${if (canScan) "phone" else "computer"}.",
+                    ) { vm.qrReceive(activity) }
+                    if (canScan) {
+                        Spacer(Modifier.height(14.dp))
+                        SectionLabel("FL STUDIO")
+                        DirectionChoice(
+                            "This phone → FL Studio",
+                            "Send the open song's stems, MIDI and sounds to the Mobile DAW Link plugin in FL Studio. Scan the code in its window.",
+                        ) { vm.qrToFl() }
+                        val uri = LocalUriHandler.current
+                        Text(
+                            "Get the FL Studio plugin (Windows / Mac)",
+                            fontSize = 13.sp,
+                            color = DawColors.Ink,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                                .clickable { runCatching { uri.openUri(FL_PLUGIN_PAGE) } }
+                                .padding(vertical = 6.dp, horizontal = 4.dp),
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
                     Text(
-                        "Get the FL Studio plugin (Windows / Mac)",
-                        fontSize = 13.sp,
-                        color = DawColors.Ink,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.clip(RoundedCornerShape(8.dp))
-                            .clickable { runCatching { uri.openUri(FL_PLUGIN_PAGE) } }
-                            .padding(vertical = 6.dp, horizontal = 4.dp),
-                    )
-                }
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    if (scanning) "You'll scan the QR code the $there shows (on it: Projects → Transfer by QR, choose the same way round)."
-                    else "A QR code appears here. On the $there open Projects → Transfer by QR, choose the same way round and scan it.",
-                    fontSize = 13.sp,
-                    color = DawColors.Muted,
-                )
-                Spacer(Modifier.height(12.dp))
-                TextAction("Cancel") { vm.closeQr() }
-                if (canScan) {
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        if (state.showCode) "Scan the other device's code instead" else "Other device can't scan? Show a code here instead",
+                        if (canScan) "With a computer you'll scan the QR code it shows (on it: Projects → Transfer by QR, choose the same way round)."
+                        else "A QR code appears here. On the $there open Projects → Transfer by QR, choose the same way round and scan it.",
                         fontSize = 13.sp,
                         color = DawColors.Muted,
-                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { vm.setQrShowCode(!state.showCode) }.padding(vertical = 6.dp),
                     )
+                    Spacer(Modifier.height(12.dp))
+                    TextAction("Cancel") { vm.closeQr() }
                 }
             } else {
                 Text(
                     if (state.forCode != null) "The other device is waiting for a project. Tap the one to send."
+                    else if (state.friend) "Tap the project and a QR code appears. Your friend opens Mobile DAW → Projects → Transfer by QR → Get from a friend and scans it."
                     else if (scanning) "Tap the project, then scan the code your $there shows."
                     else "Tap the project and a QR code appears for your $there to scan.",
                     fontSize = 14.sp,
@@ -135,14 +148,16 @@ fun QrTransferDialog(vm: DawViewModel) {
                 }
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (state.forCode == null) TextAction("Back") { vm.setQrPicking(false) }
+                    if (state.forCode == null) TextAction("Back") { vm.openQr() }
                     TextAction("Cancel") { vm.closeQr() }
                 }
             }
         }
         is QrState.Showing -> DawDialog(vm::closeQr, if (state.role == "send") "Send \"${state.project ?: "project"}\"" else "Receive a project") {
             Text(
-                if (state.role == "send") "On ${if (canScan) "the other phone" else "your phone"} open Mobile DAW → Projects → Transfer by QR → \"Computer → this phone\", and scan this code."
+                if (state.role == "send" && canScan) "On your friend's phone open Mobile DAW → Projects → Transfer by QR → \"Get from a friend\" and scan this code. " +
+                    "Their camera app works too. Everything goes across: the project and every sound it uses."
+                else if (state.role == "send") "On your phone open Mobile DAW → Projects → Transfer by QR → \"Computer → this phone\", and scan this code."
                 else "On ${if (canScan) "the other phone" else "your phone"} open Mobile DAW → Projects → Transfer by QR → \"This phone → computer\", tap the project and scan this code.",
                 fontSize = 14.sp,
                 color = DawColors.InkSoft,
@@ -243,6 +258,12 @@ private fun FlOption(title: String, detail: String, selected: Boolean, onClick: 
             Text(detail, fontSize = 12.sp, color = DawColors.InkSoft)
         }
     }
+}
+
+/** Small caps heading over a group of cards: "FRIEND'S PHONE". */
+@Composable
+private fun SectionLabel(text: String) {
+    Text(text, fontSize = 11.sp, letterSpacing = 2.sp, color = DawColors.Muted, modifier = Modifier.padding(bottom = 6.dp))
 }
 
 /** One way round, as a big tappable card: "This phone → computer". */
