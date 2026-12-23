@@ -58,8 +58,8 @@ data class PhotoScan(
  *    notes that touch.
  * 5. Pitch: which note each row is comes from the black and white keys beside the roll, the
  *    octave from the note names (read off an enlarged [nameSheet]), else the likeliest one.
- * 6. Bars: from the ruler's numbers when the text reader found them, otherwise from the grid
- *    lines behind the notes and the spacing the note edges line up on.
+ * 6. Bars: from the ruler's numbers when the text reader found them or their spacing shows, otherwise
+ *    from the grid lines behind the notes and the spacing the note edges line up on.
  */
 object PhotoNotes {
     /** A pixel this much darker than its column's note colour is ink (a note name). */
@@ -388,6 +388,13 @@ object PhotoNotes {
             if (rowPhase + topRow * rowH < h * 0.08f && next - topRow >= 4) notes.removeAll { it.row == topRow } else break
         }
         if (notes.isEmpty()) return null
+        // Nothing above the bar numbers is a note either (toolbar icons, the song overview).
+        var marks = findRuler(px, w, h, notes, rowH, rowPhase)
+        if (marks != null) {
+            val limit = marks.y + rowH * 0.5f
+            val above = notes.filter { rowPhase + it.row * rowH < limit }
+            if (above.size * 2 < notes.size) notes.removeAll(above.toSet()) else marks = null
+        }
 
         // Re-number rows so row 0 is the top note's row.
         val top = notes.minOf { it.row }
@@ -402,7 +409,10 @@ object PhotoNotes {
 
         // ---- bars.
         val ruler = barsFromWords(words, rowPhase - rowH / 2)
-        val (barW, barX0) = ruler ?: barsFromGrid(px, w, h, mask, shifted, rowH, rowPhase)
+        val (barW, barX0) = ruler ?: barsFromGrid(px, w, h, mask, shifted, rowH, rowPhase).let { grid ->
+            // Zoomed far out FL only numbers some bars: then the numbers have to agree with the grid lines.
+            if (marks != null && (marks.width >= rowH * 5 || abs(marks.width - grid.first) < grid.first * 0.05f)) barsFromRuler(marks, shifted) else grid
+        }
         // Bar 1 = the first bar holding notes.
         val first = shifted.minOf { it.x0 }
         val n = floor((first - barX0 + barW * 0.02f) / barW)
@@ -800,13 +810,12 @@ object PhotoNotes {
         // For each spacing (in units): how strong its lines are (median line, so one panel edge
         // or keyboard border can't fake it), and where they sit. Ties go to the lines that the
         // first note starts on: a riff usually starts on a bar.
-        class Level(val m: Int, val ratio: Float, val x: Float, val meanRatio: Float)
+        class Level(val ratio: Float, val x: Float, val lead: Float)
         val levels = HashMap<Int, Level>()
         for (m in intArrayOf(1, 2, 4, 8, 16, 32)) {
             val bw = unit * m
             if (bw > w * 1.2f) break
             val scores = FloatArray(m)
-            val means = FloatArray(m)
             for (j in 0 until m) {
                 var x = phase + j * unit
                 x -= ceil((x - (xMin - bw)) / bw) * bw
@@ -817,7 +826,6 @@ object PhotoNotes {
                     x += bw
                 }
                 scores[j] = if (vals.size >= 2) median(vals) else 0f
-                means[j] = if (vals.size >= 2) vals.average().toFloat() else 0f
             }
             val top = scores.maxOrNull() ?: 0f
             var pickJ = 0; var pickD = Float.MAX_VALUE
@@ -827,7 +835,9 @@ object PhotoNotes {
                 val d = abs(((first - x) % bw + bw * 1.5f) % bw - bw * 0.5f)
                 if (d < pickD) { pickD = d; pickJ = j }
             }
-            levels[m] = Level(m, top / mean, phase + pickJ * unit, (means.maxOrNull() ?: 0f) / mean)
+            // How far these lines stand out from the other three beats' lines.
+            val others = if (m % 4 == 0) (1..3).maxOf { scores[(pickJ + it * m / 4) % m] } else 0f
+            levels[m] = Level(top / mean, phase + pickJ * unit, if (m % 4 == 0) scores[pickJ] / (others + 0.5f) else Float.MAX_VALUE)
         }
         // FL's grid has a line on every step (16 to a 4/4 bar). The notes' spacing says little on
         // its own: they may all sit on half bars, or on 1/32s. So try each spacing the notes allow
@@ -878,12 +888,109 @@ object PhotoNotes {
         val bw = stepPx * 16
         val m = (bw / unit).roundToInt()
         phase = finePhase
-        // Bar lines drawn stronger than beat lines say where bars start; otherwise the first note does.
+        // Bar lines drawn stronger than every other beat's line say where bars start; otherwise the first note does.
         val barLevel = levels[m]
         val beatLevel = levels[m / 4]
-        val x = if (barLevel != null && beatLevel != null && barLevel.ratio >= 1.3f * beatLevel.ratio && barLevel.ratio >= 1.6f) barLevel.x
+        val x = if (barLevel != null && beatLevel != null && barLevel.ratio >= 1.3f * beatLevel.ratio && barLevel.ratio >= 1.6f && barLevel.lead >= 1.3f) barLevel.x
         else phase + ((first - phase) / stepPx).roundToInt() * stepPx
         return bw to x
+    }
+
+    /** The bar numbers above the notes: a bar line's x (pretty much), the bar width, the line they're on. */
+    private class Ruler(val x: Float, val width: Float, val y: Float)
+
+    /**
+     * Finds the ruler by its shape, without reading it: small marks the size of digits on one
+     * line, one at every bar. Marks on the notes themselves (their names) don't count.
+     */
+    private fun findRuler(px: IntArray, w: Int, h: Int, notes: List<PhotoNote>, rowH: Float, rowPhase: Float): Ruler? {
+        val middle = notes.map { it.row }.sorted()[notes.size / 2]
+        val bottom = (rowPhase + middle * rowH).roundToInt().coerceIn(0, h)
+        // What stands out from its own line of pixels.
+        val mark = BooleanArray(bottom * w)
+        val line = IntArray(w)
+        for (y in 0 until bottom) {
+            for (x in 0 until w) line[x] = luma(px[y * w + x]).toFloat().roundToInt()
+            val mid = line.sortedArray()[w / 2]
+            for (x in 0 until w) mark[y * w + x] = abs(line[x] - mid) > 34
+        }
+        for (n in notes) {
+            if (n.x1 - n.x0 < rowH * 1.5f) continue
+            val c = rowPhase + n.row * rowH
+            for (y in max(0, (c - rowH / 2).roundToInt())..min(bottom - 1, (c + rowH / 2).roundToInt()))
+                for (x in max(0, n.x0.roundToInt() - 2)..min(w - 1, n.x1.roundToInt() + 2)) mark[y * w + x] = false
+        }
+        class Box(var x0: Int, var x1: Int, var y0: Int, var y1: Int)
+        val digits = ArrayList<Box>()
+        val tallest = (rowH * 0.8f).roundToInt() // a short note fills its row, a digit doesn't
+        var stack = IntArray(1024)
+        for (p0 in 0 until bottom * w) {
+            if (!mark[p0]) continue
+            val b = Box(w, 0, h, 0)
+            mark[p0] = false
+            var depth = 1
+            stack[0] = p0
+            while (depth > 0) {
+                val p = stack[--depth]
+                val x = p % w; val y = p / w
+                b.x0 = min(b.x0, x); b.x1 = max(b.x1, x); b.y0 = min(b.y0, y); b.y1 = max(b.y1, y)
+                for (yy in max(0, y - 1)..min(bottom - 1, y + 1)) for (xx in max(0, x - 1)..min(w - 1, x + 1)) {
+                    val q = yy * w + xx
+                    if (!mark[q]) continue
+                    mark[q] = false
+                    if (depth == stack.size) stack = stack.copyOf(depth * 2)
+                    stack[depth++] = q
+                }
+            }
+            val bh = b.y1 - b.y0 + 1
+            if (bh in 5..tallest && b.x1 - b.x0 + 1 <= bh * 1.3f) digits += b
+        }
+        // Digits side by side are one number.
+        val numbers = ArrayList<Box>()
+        for (d in digits.sortedBy { it.x0 }) {
+            val left = numbers.lastOrNull {
+                abs(d.y0 - it.y0) <= 2 && abs(d.y1 - it.y1) <= 2 && d.x0 - it.x1 <= max(2, (it.y1 - it.y0 + 1) * 2 / 5)
+            }
+            if (left != null) left.x1 = max(left.x1, d.x1) else numbers += d
+        }
+        var best: Ruler? = null
+        var bestHits = 0
+        val tol = max(2f, rowH * 0.2f)
+        for (a in numbers) {
+            val height = (a.y1 - a.y0 + 1).toFloat()
+            val xs = numbers.filter { abs((it.y0 + it.y1) - (a.y0 + a.y1)) <= 4 && abs(it.y1 - it.y0 + 1 - height) <= max(2.5f, height * 0.25f) }.map { it.x0.toFloat() }
+            if (xs.size < 3 || xs.size > 200) continue
+            val x0 = a.x0.toFloat()
+            for (other in xs) {
+                val d = other - x0
+                if (d < rowH * 3) continue
+                val hits = HashMap<Int, Float>()
+                for (x in xs) {
+                    val k = ((x - x0) / d).roundToInt()
+                    if (abs(x - x0 - k * d) <= tol && k !in hits) hits[k] = x
+                }
+                val n = hits.size
+                val span = hits.keys.max() - hits.keys.min() + 1
+                if (n < 3 || n * 4 < span * 3 || n * 5 < xs.size * 3 || n <= bestHits) continue
+                var sk = 0.0; var sx = 0.0; var skk = 0.0; var skx = 0.0
+                for ((k, x) in hits) { sk += k; sx += x; skk += k.toDouble() * k; skx += k.toDouble() * x }
+                val slope = (n * skx - sk * sx) / (n * skk - sk * sk)
+                bestHits = n
+                best = Ruler(((sx - slope * sk) / n).toFloat(), slope.toFloat(), (a.y0 + a.y1) / 2f)
+            }
+        }
+        return best
+    }
+
+    /** The bar grid from the ruler, set exactly on the note starts. */
+    private fun barsFromRuler(ruler: Ruler, notes: List<PhotoNote>): Pair<Float, Float> {
+        val starts = FloatArray(notes.size) { notes[it].x0 }
+        val step = ruler.width / 16
+        // FL writes a number at its bar line or a little right of it.
+        val phase = (resultant(starts, starts.size, step).second / (2 * PI) * step).toFloat()
+        val line = phase + floor((ruler.x - phase) / step + 0.35f) * step
+        val (unit, x) = refineGrid(starts, step, line)
+        return unit * 16 to x
     }
 
     /** The grid [unit]/[phase] fitted to the note edges by least squares: a small error adds up over bars. */

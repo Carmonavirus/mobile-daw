@@ -71,6 +71,12 @@ public:
     /** Moves the selected notes, or all of them, as one undo step. */
     void transpose(int semitones);
     void removeSelected();
+    /**
+     * Puts the picture somewhere else on the bars and keys, its notes with it: [grid] is where it
+     * goes and [notes] are the notes as they were at [from]. Notes that end up before bar 1 are
+     * left out; returns how many.
+     */
+    int placePicture(const std::vector<RollNote>& notes, const RollGrid& from, const RollGrid& grid);
     /** Moves or stretches the bar grid under the notes read from the picture. */
     void setBars(float barX, float barWidth);
 

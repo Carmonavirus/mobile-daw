@@ -14,6 +14,7 @@ void RollView::changeListenerCallback(juce::ChangeBroadcaster*) {
     // A picture was just read, or another one came back: show it all.
     if (model_.picture() != shownPicture_ || (wasBusy_ && !model_.busy())) {
         shownPicture_ = model_.picture();
+        movePicture(false);
         fit();
     }
     wasBusy_ = model_.busy();
@@ -53,7 +54,16 @@ void RollView::pickColour(bool on) {
     picking_ = on;
     setMouseCursor(on ? juce::MouseCursor::CrosshairCursor : juce::MouseCursor::NormalCursor);
     repaint();
-    if (onPickingChanged) onPickingChanged();
+    if (on) moving_ = false;
+    if (onModeChanged) onModeChanged();
+}
+
+void RollView::movePicture(bool on) {
+    if (moving_ == on) return;
+    moving_ = on;
+    if (on) picking_ = false;
+    setMouseCursor(on ? juce::MouseCursor::DraggingHandCursor : juce::MouseCursor::NormalCursor);
+    if (onModeChanged) onModeChanged();
 }
 
 // ---------------------------------------------------------------- drawing
@@ -230,6 +240,7 @@ void RollView::mouseDown(const juce::MouseEvent& e) {
         // The nearest bar number: 1 slides the bars, the others stretch them from bar 1.
         drag_ = Drag::Bars;
         gridBefore_ = grid;
+        before_ = model_.notes();
         dragBar_ = juce::jmax(0, juce::roundToInt(grid.tickOf(at.x) / static_cast<float>(kTicksPerBar)));
         return;
     }
@@ -237,6 +248,14 @@ void RollView::mouseDown(const juce::MouseEvent& e) {
         drag_ = Drag::Keys;
         heard_ = juce::jlimit(0, 127, grid.pitchOf(at.y));
         synth_.audition(heard_);
+        return;
+    }
+    if ((moving_ || e.mods.isAltDown()) && model_.picture().isValid() && !e.mods.isRightButtonDown()) {
+        drag_ = Drag::Picture;
+        gridBefore_ = grid;
+        panFrom_ = pan_;
+        before_ = model_.notes();
+        leftOut_ = 0;
         return;
     }
     if (e.mods.isRightButtonDown()) { drag_ = Drag::Erase; eraseAt(e.position); return; }
@@ -300,11 +319,16 @@ void RollView::mouseDrag(const juce::MouseEvent& e) {
             for (float d = 0; d <= distance; d += 4) eraseAt(last_ + (e.position - last_) * (distance > 0 ? d / distance : 0));
             break;
         }
+        case Drag::Picture: dragPicture(moved); break;
         case Drag::Bars: {
             if (std::abs(moved.x) < 2 && !touched_) break;
             touch();
             const float dx = moved.x / zoom_;
-            if (dragBar_ == 0) model_.setBars(gridBefore_.barX + dx, gridBefore_.barWidth);
+            if (dragBar_ == 0) {
+                auto to = gridBefore_;
+                to.barX += dx;
+                leftOut_ = model_.placePicture(before_, gridBefore_, to);
+            }
             else model_.setBars(gridBefore_.barX, gridBefore_.barWidth + dx / static_cast<float>(dragBar_));
             break;
         }
@@ -348,7 +372,32 @@ void RollView::mouseDrag(const juce::MouseEvent& e) {
     last_ = e.position;
 }
 
+void RollView::dragPicture(juce::Point<float> moved) {
+    if (!touched_ && moved.getDistanceFromOrigin() < 4) return;
+    touch();
+    // Sideways or up and down, whichever is further: setting the start shouldn't change the pitch.
+    const bool sideways = std::abs(moved.x) >= std::abs(moved.y);
+    const auto& from = gridBefore_;
+    const float step = from.barWidth * zoom_ / 16.0f;
+    // Holds on to whole steps, so the picture's own lines stay on the plugin's.
+    float dx = sideways ? moved.x : 0.0f;
+    const float whole = std::round(dx / step) * step;
+    if (std::abs(dx - whole) <= juce::jmin(8.0f, step * 0.35f)) dx = whole;
+    const int higher = sideways ? 0 : -juce::roundToInt(moved.y / (from.rowHeight * zoom_));
+    auto to = from;
+    to.barX -= dx / zoom_;
+    to.topPitch += higher;
+    // The bars and keys stay put on screen: it's the picture that moves.
+    pan_ = panFrom_ + juce::Point<float>(dx, -static_cast<float>(higher) * from.rowHeight * zoom_);
+    leftOut_ = model_.placePicture(before_, from, to);
+}
+
 void RollView::mouseUp(const juce::MouseEvent&) {
+    if ((drag_ == Drag::Picture || drag_ == Drag::Bars) && leftOut_ > 0) {
+        model_.message = juce::String(leftOut_) + (leftOut_ == 1 ? " note" : " notes") + " before bar 1 left out. Undo brings " + (leftOut_ == 1 ? "it" : "them") + " back.";
+        model_.changed();
+    }
+    leftOut_ = 0;
     if (drag_ == Drag::Select) model_.changed();
     drag_ = Drag::None;
     before_.clear();
@@ -357,6 +406,10 @@ void RollView::mouseUp(const juce::MouseEvent&) {
 
 void RollView::mouseMove(const juce::MouseEvent& e) {
     if (picking_) return;
+    if ((moving_ || e.mods.isAltDown()) && model_.picture().isValid() && e.x >= kKeys && e.y >= kRuler) {
+        setMouseCursor(juce::MouseCursor::DraggingHandCursor);
+        return;
+    }
     auto cursor = juce::MouseCursor::NormalCursor;
     if (e.x >= kKeys && e.y < kRuler) cursor = juce::MouseCursor::LeftRightResizeCursor;
     else if (e.x >= kKeys) {

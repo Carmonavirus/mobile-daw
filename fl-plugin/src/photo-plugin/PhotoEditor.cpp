@@ -55,6 +55,10 @@ PhotoEditor::PhotoEditor(PhotoProcessor& p) : AudioProcessorEditor(p), processor
     };
     button(choose_, "Open a photo or screenshot of a piano roll (PNG or JPG).", [this] { choosePicture(); });
     button(paste_, "Take a screenshot, then press this to read it straight from the clipboard.", [this] { pastePicture(); });
+    button(move_, "Drag the picture and its notes to where bar 1 should be (or hold Alt and drag). Up and down changes the pitch.", [this] {
+        roll_.movePicture(!roll_.movingPicture());
+        if (roll_.movingPicture()) say("Drag the picture so its first bar sits on bar 1. Press Move picture again when you're done.");
+    });
     button(turn_, "Turn the picture a quarter and read it again.", [this] { model_.turnPicture(); });
     button(colour_, "Notes missed? Press this, then click a note in the picture.", [this] { roll_.pickColour(!roll_.pickingColour()); });
     button(clear_, "Start again with an empty piano roll.", [this] { model_.clearAll(); });
@@ -97,7 +101,7 @@ PhotoEditor::PhotoEditor(PhotoProcessor& p) : AudioProcessorEditor(p), processor
     drag_.setTooltip("Drag this onto a channel or into a piano roll in FL Studio.");
     addAndMakeVisible(drag_);
 
-    roll_.onPickingChanged = [this] {
+    roll_.onModeChanged = [this] {
         if (roll_.pickingColour()) say("Now click one of the notes in the picture.");
         refresh();
     };
@@ -139,15 +143,17 @@ void PhotoEditor::timerCallback() {
 
 void PhotoEditor::refresh() {
     const bool notes = !model_.notes().empty(), picture = model_.picture().isValid(), idle = !model_.busy();
-    for (auto* b : {&turn_, &colour_, &half_, &double_}) b->setEnabled(picture && idle);
+    for (auto* b : {&move_, &turn_, &colour_, &half_, &double_}) b->setEnabled(picture && idle);
     for (auto* b : {&play_, &octaveDown_, &octaveUp_, &semiDown_, &semiUp_, &copy_}) b->setEnabled(notes && idle);
     drag_.setEnabled(notes && idle);
     drag_.repaint();
     clear_.setEnabled(notes || picture);
+    if (!picture && roll_.movingPicture()) roll_.movePicture(false);
     undo_.setEnabled(model_.canUndo() && idle);
     redo_.setEnabled(model_.canRedo() && idle);
     showPicture_.setEnabled(picture);
     colour_.setToggleState(roll_.pickingColour(), juce::dontSendNotification);
+    move_.setToggleState(roll_.movingPicture(), juce::dontSendNotification);
     snap_.setSelectedId(model_.snap(), juce::dontSendNotification);
     timerCallback();
 }
@@ -210,6 +216,7 @@ bool PhotoEditor::keyPressed(const juce::KeyPress& key) {
     else if (key == juce::KeyPress('a', cmd, 0)) { for (auto& n : model_.edit()) n.selected = true; model_.changed(); }
     else if (key == juce::KeyPress::deleteKey || key == juce::KeyPress::backspaceKey) model_.removeSelected();
     else if (key == juce::KeyPress::escapeKey && roll_.pickingColour()) roll_.pickColour(false);
+    else if (key == juce::KeyPress::escapeKey && roll_.movingPicture()) roll_.movePicture(false);
     else return false;
     return true;
 }
@@ -229,6 +236,8 @@ void PhotoEditor::resized() {
     colour_.setBounds(top.removeFromRight(100));
     top.removeFromRight(6);
     turn_.setBounds(top.removeFromRight(60));
+    top.removeFromRight(6);
+    move_.setBounds(top.removeFromRight(116));
     top.removeFromRight(6);
     paste_.setBounds(top.removeFromRight(124));
     top.removeFromRight(6);

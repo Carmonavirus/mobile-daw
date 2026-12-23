@@ -2,6 +2,7 @@
 // for note, level and tilted. Usage: photo-reader-test
 #include "photo_pictures.h"
 #include <cmath>
+#include <string>
 #include <cstdio>
 
 static int failures = 0;
@@ -25,6 +26,10 @@ int main() {
     auto one = pictures::first(), two = pictures::second(), none = pictures::empty();
     check(read(one, tilt) == one.expected() && std::abs(tilt) < 0.1f, "first screenshot: 32 notes, 4 bars, right pitch");
     check(read(two, tilt) == two.expected() && std::abs(tilt) < 0.1f, "second screenshot: 12 notes, 4 bars, right pitch, browser icons ignored");
+    for (int late : {0, 4}) {
+        auto numbered = pictures::numbered(late);
+        check(read(numbered, tilt) == numbered.expected(), "FL's toolbar in the picture, tune starting " + std::to_string(late) + " steps in: icons ignored, bars from the bar numbers");
+    }
     auto turned = two;
     turned.px = photo::rotate(two.px, two.w, two.h, 1.5f);
     check(read(turned, tilt) == two.expected() && std::abs(tilt - 1.5f) < 0.2f, "the same, photographed 1.5 degrees off level");

@@ -125,8 +125,8 @@ void RollModel::finishedReading(int job, Read read) {
         }
         retime();
         message = juce::String(notes_.size()) + (notes_.size() == 1 ? " note, " : " notes, ") + juce::String(lengthInBars()) + (lengthInBars() == 1 ? " bar. " : " bars. ")
-                + (s.pitchClass ? "Pitch read from the piano keys: if it sounds too high or low, use Octave."
-                                : "No piano keys in the picture, so the pitch is a guess: move it with Semitone and Octave.");
+                + "Wrong start? Press Move picture and drag it. "
+                + (s.pitchClass ? "Too high or low? Use Octave." : "The pitch is a guess: use Semitone and Octave.");
     } else {
         message = "No notes found. Try Note colour and click a note in the picture, or crop closer to the piano roll.";
     }
@@ -222,6 +222,26 @@ void RollModel::removeSelected() {
     checkpoint();
     notes_.erase(std::remove_if(notes_.begin(), notes_.end(), [](const RollNote& n) { return n.selected; }), notes_.end());
     changed();
+}
+
+int RollModel::placePicture(const std::vector<RollNote>& notes, const RollGrid& from, const RollGrid& grid) {
+    grid_ = grid;
+    const auto snapped = [&](float x) { return juce::roundToInt(grid.tickOf(x) / static_cast<float>(snap_)) * snap_; };
+    const int later = juce::roundToInt(grid.tickOf(from.barX));
+    const int higher = grid.topPitch - from.topPitch;
+    notes_.clear();
+    int out = 0;
+    for (auto n : notes) {
+        int start = n.start + later, end = n.end() + later;
+        if (n.fromPicture()) { start = snapped(n.px0); end = juce::jmax(start + snap_, snapped(n.px1)); }
+        n.pitch += higher;
+        if (end <= 0 || start >= kMaxBars * kTicksPerBar || n.pitch < 0 || n.pitch > 127) { ++out; continue; }
+        n.start = juce::jmax(0, start);
+        n.length = end - n.start;
+        notes_.push_back(n);
+    }
+    changed();
+    return out;
 }
 
 void RollModel::setBars(float barX, float barWidth) {

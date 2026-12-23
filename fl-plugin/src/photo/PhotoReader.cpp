@@ -4,6 +4,7 @@
 #include <cfloat>
 #include <cmath>
 #include <map>
+#include <tuple>
 #include <numeric>
 #include <utility>
 
@@ -471,7 +472,7 @@ std::pair<float, float> barsFromGrid(const Pixels& px, int w, int h, const Mask&
     };
     // For each spacing (in units): how strong its lines are, and where they sit. Ties go to the
     // lines that the first note starts on: a riff usually starts on a bar.
-    struct Level { float ratio, x; };
+    struct Level { float ratio, x, lead; };
     std::map<int, Level> levels;
     const int wide = std::max(1, roundi(unit * 0.12f));
     for (int m : {1, 2, 4, 8, 16, 32}) {
@@ -494,7 +495,10 @@ std::pair<float, float> barsFromGrid(const Pixels& px, int w, int h, const Mask&
             const float d = std::abs(std::fmod(std::fmod(first - x, bw) + bw * 1.5f, bw) - bw * 0.5f);
             if (d < pickD) { pickD = d; pick = j; }
         }
-        levels[m] = {top / mean, phase + static_cast<float>(pick) * unit};
+        // How far these lines stand out from the other three beats' lines.
+        float others = 0;
+        if (m % 4 == 0) for (int b = 1; b < 4; ++b) others = std::max(others, scores[at((pick + b * m / 4) % m)]);
+        levels[m] = {top / mean, phase + static_cast<float>(pick) * unit, m % 4 == 0 ? scores[at(pick)] / (others + 0.5f) : FLT_MAX};
     }
     // FL's grid has a line on every step (16 to a 4/4 bar). The notes may all sit on half bars or
     // on 1/32s, so try each spacing they allow as "one step" and keep the one the grid agrees with:
@@ -537,11 +541,114 @@ std::pair<float, float> barsFromGrid(const Pixels& px, int w, int h, const Mask&
     }
     const float bw = stepPx * 16;
     const int m = roundi(bw / unit);
-    // Bar lines drawn stronger than beat lines say where bars start; otherwise the first note does.
+    // Bar lines drawn stronger than every other beat's line say where bars start; otherwise the first note does.
     const auto bar = levels.find(m), beat = levels.find(m / 4);
-    if (bar != levels.end() && beat != levels.end() && bar->second.ratio >= 1.3f * beat->second.ratio && bar->second.ratio >= 1.6f)
+    if (bar != levels.end() && beat != levels.end() && bar->second.ratio >= 1.3f * beat->second.ratio && bar->second.ratio >= 1.6f && bar->second.lead >= 1.3f)
         return {bw, bar->second.x};
     return {bw, finePhase + static_cast<float>(roundi((first - finePhase) / stepPx)) * stepPx};
+}
+
+/** The bar numbers above the notes: a bar line's x (pretty much), the bar width, the line they're on. */
+struct Ruler { float x, width, y; };
+
+/**
+ * Finds the ruler by its shape, without reading it: small marks the size of digits on one line, one
+ * at every bar. Marks on the notes themselves (their names) don't count.
+ */
+std::optional<Ruler> findRuler(const Pixels& px, int w, int h, const std::vector<Bar>& notes, float rowH, float rowPhase) {
+    std::vector<int> rows;
+    for (auto& n : notes) rows.push_back(n.row);
+    std::nth_element(rows.begin(), rows.begin() + static_cast<std::ptrdiff_t>(rows.size() / 2), rows.end());
+    const int bottom = std::clamp(roundi(rowPhase + static_cast<float>(rows[rows.size() / 2]) * rowH), 0, h);
+    // What stands out from its own line of pixels.
+    std::vector<uint8_t> mark(at(bottom * w), 0);
+    std::vector<int> line(at(w));
+    for (int y = 0; y < bottom; ++y) {
+        for (int x = 0; x < w; ++x) line[at(x)] = roundi(static_cast<float>(luma(px[at(y * w + x)])));
+        auto sorted = line;
+        std::nth_element(sorted.begin(), sorted.begin() + w / 2, sorted.end());
+        for (int x = 0; x < w; ++x) mark[at(y * w + x)] = std::abs(line[at(x)] - sorted[at(w / 2)]) > 34;
+    }
+    for (auto& n : notes) {
+        if (n.x1 - n.x0 < rowH * 1.5f) continue;
+        const float c = rowPhase + static_cast<float>(n.row) * rowH;
+        for (int y = std::max(0, roundi(c - rowH / 2)); y <= std::min(bottom - 1, roundi(c + rowH / 2)); ++y)
+            for (int x = std::max(0, roundi(n.x0) - 2); x <= std::min(w - 1, roundi(n.x1) + 2); ++x) mark[at(y * w + x)] = 0;
+    }
+    struct Box { int x0, x1, y0, y1; };
+    std::vector<Box> digits;
+    std::vector<int> stack;
+    const int tallest = roundi(rowH * 0.8f); // a short note fills its row, a digit doesn't
+    for (int p0 = 0; p0 < bottom * w; ++p0) {
+        if (!mark[at(p0)]) continue;
+        Box b{w, 0, h, 0};
+        mark[at(p0)] = 0;
+        stack.assign(1, p0);
+        while (!stack.empty()) {
+            const int p = stack.back(), x = p % w, y = p / w;
+            stack.pop_back();
+            b = {std::min(b.x0, x), std::max(b.x1, x), std::min(b.y0, y), std::max(b.y1, y)};
+            for (int yy = std::max(0, y - 1); yy <= std::min(bottom - 1, y + 1); ++yy)
+                for (int xx = std::max(0, x - 1); xx <= std::min(w - 1, x + 1); ++xx)
+                    if (mark[at(yy * w + xx)]) { mark[at(yy * w + xx)] = 0; stack.push_back(yy * w + xx); }
+        }
+        const int bh = b.y1 - b.y0 + 1, bw = b.x1 - b.x0 + 1;
+        if (bh >= 5 && bh <= tallest && bw <= bh * 1.3f) digits.push_back(b);
+    }
+    std::sort(digits.begin(), digits.end(), [](const Box& a, const Box& b) { return a.x0 < b.x0; });
+    // Digits side by side are one number.
+    std::vector<Box> numbers;
+    for (auto& d : digits) {
+        bool joined = false;
+        for (auto it = numbers.rbegin(); it != numbers.rend() && !joined; ++it) {
+            const int bh = it->y1 - it->y0 + 1;
+            if (std::abs(d.y0 - it->y0) > 2 || std::abs(d.y1 - it->y1) > 2 || d.x0 - it->x1 > std::max(2, bh * 2 / 5)) continue;
+            it->x1 = std::max(it->x1, d.x1);
+            joined = true;
+        }
+        if (!joined) numbers.push_back(d);
+    }
+    std::optional<Ruler> best;
+    int bestHits = 0;
+    const float tol = std::max(2.0f, rowH * 0.2f);
+    for (size_t i = 0; i < numbers.size(); ++i) {
+        const auto& a = numbers[i];
+        const auto height = static_cast<float>(a.y1 - a.y0 + 1);
+        std::vector<float> xs;
+        for (auto& b : numbers)
+            if (std::abs((b.y0 + b.y1) - (a.y0 + a.y1)) <= 4 && std::abs(static_cast<float>(b.y1 - b.y0 + 1) - height) <= std::max(2.5f, height * 0.25f))
+                xs.push_back(static_cast<float>(b.x0));
+        if (xs.size() < 3 || xs.size() > 200) continue;
+        for (float other : xs) {
+            const float x0 = static_cast<float>(a.x0), d = other - x0;
+            if (d < rowH * 3) continue;
+            std::map<int, float> hits;
+            for (float x : xs) {
+                const int k = roundi((x - x0) / d);
+                if (std::abs(x - x0 - static_cast<float>(k) * d) <= tol) hits.emplace(k, x);
+            }
+            const int n = static_cast<int>(hits.size()), span = hits.rbegin()->first - hits.begin()->first + 1;
+            if (n < 3 || n * 4 < span * 3 || n * 5 < static_cast<int>(xs.size()) * 3 || n <= bestHits) continue;
+            double sk = 0, sx = 0, skk = 0, skx = 0;
+            for (auto [k, x] : hits) { sk += k; sx += x; skk += static_cast<double>(k) * k; skx += static_cast<double>(k) * x; }
+            const double slope = (n * skx - sk * sx) / (n * skk - sk * sk);
+            bestHits = n;
+            best = Ruler{static_cast<float>((sx - slope * sk) / n), static_cast<float>(slope), static_cast<float>(a.y0 + a.y1) / 2};
+        }
+    }
+    return best;
+}
+
+/** The bar grid from the ruler, set exactly on the note starts. */
+std::pair<float, float> barsFromRuler(const Ruler& ruler, const std::vector<Bar>& notes) {
+    Floats starts;
+    for (auto& n : notes) starts.push_back(n.x0);
+    const float step = ruler.width / 16;
+    // FL writes a number at its bar line or a little right of it.
+    const auto phase = static_cast<float>(resultant(starts, step).angle / (2 * kPi) * static_cast<double>(step));
+    const float line = phase + std::floor((ruler.x - phase) / step + 0.35f) * step;
+    const auto [unit, x] = refineGrid(starts, step, line);
+    return {unit * 16, x};
 }
 
 } // namespace
@@ -694,6 +801,13 @@ std::optional<Scan> scan(const Pixels& px, int w, int h, std::optional<uint32_t>
         removeIf(notes, [&](const Bar& n) { return n.row == top; });
     }
     if (notes.empty()) return {};
+    // Nothing above the bar numbers is a note either (toolbar icons, the song overview).
+    auto ruler = findRuler(px, w, h, notes, rowH, rowPhase);
+    if (ruler) {
+        const auto above = [&](const Bar& n) { return rowPhase + static_cast<float>(n.row) * rowH < ruler->y + rowH * 0.5f; };
+        if (std::count_if(notes.begin(), notes.end(), above) * 2 < static_cast<int>(notes.size())) removeIf(notes, above);
+        else ruler.reset();
+    }
 
     Scan out;
     // Row 0 is the top note's row.
@@ -704,7 +818,9 @@ std::optional<Scan> scan(const Pixels& px, int w, int h, std::optional<uint32_t>
     out.rowPhase = rowPhase;
     out.pitchClass = pitchClassFromKeys(px, w, h, mask, notes, rowH, rowPhase);
     out.topPitch = guessTopPitch(out.pitchClass, notes);
-    const auto [barW, barX] = barsFromGrid(px, w, h, mask, notes, rowH, rowPhase);
+    auto [barW, barX] = barsFromGrid(px, w, h, mask, notes, rowH, rowPhase);
+    // Zoomed far out FL only numbers some bars: then the numbers have to agree with the grid lines.
+    if (ruler && (ruler->width >= rowH * 5 || std::abs(ruler->width - barW) < barW * 0.05f)) std::tie(barW, barX) = barsFromRuler(*ruler, notes);
     out.barWidth = barW;
     // Bar 1 = the first bar holding notes.
     out.barX = barX + std::floor((leftOf(notes) - barX + barW * 0.02f) / barW) * barW;
