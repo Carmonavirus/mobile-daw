@@ -183,6 +183,26 @@ int main(int argc, char** argv) {
     check(countAt(model, 97, 1344) == 1 && countAt(model, 54, 0) == 1, "Octave + moves everything up");
     model.transpose(-12);
 
+    // ---- moving the picture to another start
+    editor.roll().movePicture(true);
+    const float bar1 = roll.barLineX(0), oneStep = (roll.barLineX(1) - bar1) / 16;
+    const auto grab = roll.pointAt(200, 60);
+    const auto noteX = roll.boundsOf(*find(model, 81, 0)).getX();
+    mouse(roll, {grab, grab.translated(oneStep * 6, 5), grab.translated(oneStep * 12.2f, 9)});
+    check(countAt(model, 81, 12 * kTicksPerStep) == 1 && model.notes().size() == 12 && model.lengthInBars() == 5, "Move picture: dragged 12 steps later, the notes go with it, same pitch");
+    check(std::abs(roll.barLineX(0) - bar1) < 0.6f && std::abs(roll.boundsOf(*find(model, 81, 12 * kTicksPerStep)).getX() - noteX - 12 * oneStep) < 1.5f, "and the bars stay put on screen");
+    mouse(roll, {grab, grab.translated(oneStep * -12, 0)});
+    check(stepsOf(model.notes()) == original, "dragged back, it starts on bar 1 again");
+    mouse(roll, {grab, grab.translated(oneStep * -20, 0), grab.translated(oneStep * -16, 0)});
+    check(model.notes().size() == 10 && editor.status().startsWith("2 notes before bar 1 left out"), "a bar earlier: the notes now before bar 1 are left out, and it says so: " + editor.status());
+    model.undo();
+    mouse(roll, {grab, grab.translated(3, row * 2)});
+    check(countAt(model, 79, 0) == 1 && model.notes().size() == 12, "dragged down two keys: lower notes, same start");
+    model.undo(); model.undo(); model.undo();
+    check(stepsOf(model.notes()) == original, "each drag is one undo");
+    roll.movePicture(false);
+    roll.fit();
+
     // ---- lining the bars up
     const float barX = roll.barLineX(4), barW = roll.barLineX(1) - roll.barLineX(0);
     mouse(roll, {{barX, 10}, {barX + barW * 2, 10}, {barX + barW * 4, 10}});

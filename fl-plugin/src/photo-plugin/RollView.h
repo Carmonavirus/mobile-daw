@@ -6,8 +6,8 @@
 /**
  * The piano roll: the notes on top of the picture they were read from. FL Studio's own gestures:
  * click to add, drag to move, drag the right edge to resize, right-click to delete, Ctrl-drag to
- * select; wheel scrolls, Shift+wheel sideways, Ctrl+wheel zooms. Drag a bar number to line the
- * bars up with the picture.
+ * select; wheel scrolls, Shift+wheel sideways, Ctrl+wheel zooms. Move picture (or Alt-drag) slides
+ * the picture and its notes to another start; dragging a bar number stretches the bars to fit it.
  */
 class RollView : public juce::Component, private juce::ChangeListener, private juce::Timer {
 public:
@@ -20,7 +20,10 @@ public:
     /** The next click takes the notes' colour from the picture. */
     void pickColour(bool on);
     bool pickingColour() const { return picking_; }
-    std::function<void()> onPickingChanged;
+    /** Drags move the picture and its notes over the bars, instead of editing (Alt-drag always does). */
+    void movePicture(bool on);
+    bool movingPicture() const { return moving_; }
+    std::function<void()> onModeChanged;
 
     void paint(juce::Graphics&) override;
     void resized() override { if (!fitted_) fit(); }
@@ -39,7 +42,7 @@ public:
     static constexpr int kKeys = 48, kRuler = 24;
 
 private:
-    enum class Drag { None, Move, Resize, Erase, Select, Pan, Bars, Keys };
+    enum class Drag { None, Move, Resize, Erase, Select, Pan, Bars, Keys, Picture };
 
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
     void timerCallback() override;
@@ -50,13 +53,14 @@ private:
     int snapDown(float tick) const;
     void touch(); // one undo step per drag, taken at the first real change
     void eraseAt(juce::Point<float> p);
+    void dragPicture(juce::Point<float> moved);
     void zoomAt(juce::Point<float> p, float factor);
 
     RollModel& model_;
     PreviewSynth& synth_;
     float zoom_ = 1;
     juce::Point<float> pan_{static_cast<float>(kKeys), static_cast<float>(kRuler)};
-    bool pictureShown_ = true, fitted_ = false, picking_ = false;
+    bool pictureShown_ = true, fitted_ = false, picking_ = false, moving_ = false;
     juce::Image shownPicture_;
     bool wasBusy_ = false, wasPlaying_ = false;
 
@@ -66,6 +70,7 @@ private:
     juce::Rectangle<float> marquee_;
     std::vector<RollNote> before_;
     RollGrid gridBefore_;
+    int leftOut_ = 0;
     int dragBar_ = 0, heard_ = -1;
     int lastLength_ = kTicksPerBeat;
 };

@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.54", "2026-12-23T13:45:00Z",
+            listOf(
+                "Piano roll Photo starts on the right bar. It now finds the bar numbers above the notes and lines bar 1 up with them, and FL's toolbar icons in the picture are no longer read as notes.",
+            ),
+        ),
+        Release(
             "0.12.53", "2026-12-22T17:50:00Z",
             listOf(
                 "Chopping a reversed audio clip keeps it reversed. Chop this sample on a clip with Reverse on now chops the backwards sound you hear, so the waveform, the chops and every pad play reversed. The Chop panel's Play button (and tapping a group card) now plays only the chopped sample: no other channels and no playlist, even when the transport was on Song. Any other Play, or Stop, goes back to normal.",

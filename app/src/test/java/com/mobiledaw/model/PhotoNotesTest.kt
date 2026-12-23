@@ -108,8 +108,9 @@ class PhotoNotesTest {
         "A3" to (16 to 16), "Gb3" to (0 to 12),
     )
 
-    private fun drawMarcs(): Pair<Roll, List<PhotoWord>> {
-        val w = 1665; val h = 1080; val x0 = 100; val top = 163; val rowH = 18.27f; val step = 24.15f
+    /** [late] = steps before the tune starts; [marks] = draw the toolbar's icons and the bar numbers. */
+    private fun drawMarcs(late: Int = 0, marks: Boolean = false): Pair<Roll, List<PhotoWord>> {
+        val w = 1665 + late * 25; val h = 1080; val x0 = 100; val top = 163; val rowH = 18.27f; val step = 24.15f
         val px = IntArray(w * h) { rgb(22, 24, 23) }
         fun rect(a: Int, t: Int, b: Int, bt: Int, c: Int) {
             for (y in maxOf(0, t)..minOf(h - 1, bt)) for (x in maxOf(0, a)..minOf(w - 1, b)) px[y * w + x] = c
@@ -124,7 +125,7 @@ class PhotoNotesTest {
         rect(100, 36, 107, 46, rgb(206, 201, 224)) // playhead arrow
         val words = ArrayList<PhotoWord>()
         for ((name, at) in marcsNotes) {
-            val (st, len) = at
+            val st = at.first + late; val len = at.second
             val pitch = PhotoNotes.flPitch(name)!!
             val y = (top + (83 - pitch) * rowH).toInt()
             val a = (x0 + st * step).toInt(); val b = (x0 + (st + len) * step).toInt() - 1
@@ -135,6 +136,13 @@ class PhotoNotesTest {
             words += PhotoWord(name, a + 2f, y - 5f, a + 18f, y + 5f)
         }
         for (n in 2..5) words += PhotoWord("$n", x0 + (n - 1) * 16 * step + 2, 40f, x0 + (n - 1) * 16 * step + 9, 50f)
+        if (marks) {
+            for ((x, c) in listOf(62 to rgb(120, 220, 140), 86 to rgb(120, 220, 140), 180 to rgb(230, 180, 70), 206 to rgb(230, 230, 230))) rect(x, 14, x + 13, 28, c)
+            for (n in 2..5) {
+                val x = (x0 + (n - 1) * 16 * step).toInt() + 1
+                rect(x, 40, x + 5, 41, rgb(150, 150, 150)); rect(x + 4, 40, x + 5, 49, rgb(150, 150, 150)); rect(x, 48, x + 5, 49, rgb(150, 150, 150))
+            }
+        }
         // Velocity stems under the roll.
         for ((_, at) in marcsNotes) { val x = (x0 + at.first * step).toInt(); rect(x, 1020, x + 1, 1080, rgb(200, 200, 205)) }
         return Roll(w, h, px) to words
@@ -153,6 +161,21 @@ class PhotoNotesTest {
         // No text reader: same tune, pitch may sit in another octave/key.
         val shift = marcsExpected().minOf { it.first } - got.minOf { it.first }
         assertEquals(marcsExpected(), got.map { Triple(it.first + shift, it.second, it.third) }.toSet())
+    }
+
+    /**
+     * marc's screenshot with FL's toolbar in it (2026-12-23): the icons were read as notes and bar
+     * 1 came out 3 beats early. The bar numbers say where bars start, also when the tune starts late.
+     */
+    @Test
+    fun barNumbersSayWhereBarsStart() {
+        for (late in listOf(0, 4)) {
+            val (roll, _) = drawMarcs(late, marks = true)
+            val scan = PhotoNotes.scan(roll.px, roll.w, roll.h)!!
+            val got = PhotoNotes.toNotes(scan, TICKS_PER_STEP).map { Triple(it.pitch, it.start, it.length) }.toSet()
+            val shift = marcsExpected().minOf { it.first } - got.minOf { it.first }
+            assertEquals(marcsExpected().map { Triple(it.first, it.second + late * TICKS_PER_STEP, it.third) }.toSet(), got.map { Triple(it.first + shift, it.second, it.third) }.toSet())
+        }
     }
 
     @Test

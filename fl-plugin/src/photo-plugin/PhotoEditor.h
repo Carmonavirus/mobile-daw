@@ -55,7 +55,7 @@ private:
     PhotoProcessor& processor_;
     RollModel& model_;
     RollView roll_;
-    juce::TextButton choose_{"Choose picture"}, paste_{"Paste picture"}, turn_{"Turn"}, colour_{"Note colour"}, clear_{"Clear"};
+    juce::TextButton choose_{"Choose picture"}, paste_{"Paste picture"}, move_{"Move picture"}, turn_{"Turn"}, colour_{"Note colour"}, clear_{"Clear"};
     juce::TextButton play_{"Play"}, undo_{"Undo"}, redo_{"Redo"}, octaveDown_{juce::String::fromUTF8("Octave \u2212")}, octaveUp_{"Octave +"},
         semiDown_{juce::String::fromUTF8("Semitone \u2212")}, semiUp_{"Semitone +"}, half_{juce::String::fromUTF8("Bars \u00f72")}, double_{juce::String::fromUTF8("Bars \u00d72")},
         fit_{"Fit"};

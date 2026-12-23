@@ -48,8 +48,9 @@ The phone app's piano roll **Photo** tool, inside FL Studio.
 
 1. **Choose picture**, **Paste picture** (Ctrl+V after a screenshot) or drop an image on the window.
 2. The notes appear on top of the picture. Edit them as in FL: click adds, drag moves, the right end
-   resizes, right-click deletes, Ctrl-drag selects. **Play** plays them. If the bars don't line up,
-   drag a bar number, or use Bars ÷2 / ×2. Pitch is read from the drawn piano keys; the octave is a
+   resizes, right-click deletes, Ctrl-drag selects. **Play** plays them. Bar 1 is found from
+   the picture's bar numbers; if it's wrong, **Move picture** (or Alt-drag) slides the picture and its
+   notes to another start. Dragging a bar number stretches the bars, as do Bars ÷2 / ×2. Pitch is read from the drawn piano keys; the octave is a
    guess, so there are Octave buttons.
 3. **Copy for FL**, then in the piano roll you want them in: **Tools → Scripting → Paste photo
    notes** (Ctrl+Alt+Y runs the last script again). Or drag the **Drag into FL** tile, a .mid.
