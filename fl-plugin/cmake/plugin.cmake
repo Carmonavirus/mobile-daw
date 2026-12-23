@@ -43,6 +43,8 @@ target_sources(MobileDawLink PRIVATE
     src/plugin/PluginProcessor.cpp
     src/plugin/LinkSession.cpp
     src/plugin/ReceivedProject.cpp
+    src/plugin/PhonePackage.cpp
+    src/plugin/SendSession.cpp
     src/plugin/PluginEditor.cpp
     ${qrcodegen_SOURCE_DIR}/cpp/qrcodegen.cpp)
 target_include_directories(MobileDawLink PRIVATE src/plugin ${qrcodegen_SOURCE_DIR}/cpp)
@@ -53,12 +55,14 @@ target_compile_definitions(MobileDawLink PUBLIC
     JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_DISPLAY_SPLASH_SCREEN=0
     JUCE_REPORT_APP_USAGE=0
+    JUCE_USE_MP3AUDIOFORMAT=1
     MDL_VERSION="${PROJECT_VERSION}")
 
 target_link_libraries(MobileDawLink
     PRIVATE
         MdlAssets
         mdl_link
+        mdl_flp
         juce::juce_audio_utils
         juce::juce_gui_extra
     PUBLIC
@@ -115,6 +119,21 @@ target_link_libraries(MobileDawPhotoNotes
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags)
+
+# FL Studio -> phone without a DAW: .flp + audio/MIDI in, the phone's project .zip out.
+if(MDL_TESTS)
+    juce_add_console_app(mdl-phone-package PRODUCT_NAME "mdl-phone-package")
+    target_sources(mdl-phone-package PRIVATE tools/phone_package_cli.cpp src/plugin/PhonePackage.cpp)
+    target_include_directories(mdl-phone-package PRIVATE src/plugin)
+    target_compile_definitions(mdl-phone-package PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+        JUCE_USE_MP3AUDIOFORMAT=1)
+    target_link_libraries(mdl-phone-package PRIVATE
+        mdl_flp
+        juce::juce_audio_formats
+        juce::juce_recommended_config_flags)
+endif()
 
 # The same code without a DAW around it: reading, editing, undo, saving, MIDI, the FL script.
 if(MDL_TESTS)

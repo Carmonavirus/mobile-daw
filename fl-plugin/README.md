@@ -1,6 +1,6 @@
 # FL Studio plugins
 
-Two plugins, one installer: **Mobile DAW Link** (songs from the phone) and
+Two plugins, one installer: **Mobile DAW Link** (songs from the phone, and FL projects to the phone) and
 [**Mobile DAW Photo Notes**](#mobile-daw-photo-notes) (a picture of a piano roll becomes notes).
 
 # Mobile DAW Link
@@ -32,6 +32,34 @@ It also shows the song's tempo: set FL Studio's tempo to it first. A plugin can'
 Studio's tempo or build its Playlist itself (VST3 has no way to), so the drag is the one step left.
 The folder of the last song is saved with the FL project, so reopening the song shows the files
 again.
+
+## FL Studio → phone
+
+The window's second tab, **FL Studio → phone**. Save the song in FL Studio and drop the `.flp` on
+the window (or **Choose files…**), plus any WAV / AIFF / FLAC / MP3 / MIDI to send with it. **Send
+to phone** packs it and shows a code with `mobiledaw://qr/<code>/send`; on the phone open
+**Projects → Transfer by QR → FL Studio → this phone** (any "receive" works) and scan it. The
+phone imports it like any shared project and opens it.
+
+A VST3 plugin can't see inside the project FL has open, so it reads the saved `.flp`
+(`src/fl/FlpReader.cpp`, plain C++; the event ids come from the community's notes on the format,
+PyFLP's documentation) and `src/plugin/PhonePackage.cpp` turns it into the phone's own project
+`.zip` (`mobile-daw-project.txt`, `project.json`, `files/imports/<song>/…`; see
+`app/.../model/ProjectShare.kt`):
+
+| From FL | On the phone |
+| --- | --- |
+| tempo | tempo (whole BPM) |
+| Sampler / audio clip channels with their samples | Sample channels (samples decoded and sent as 24-bit WAV; `%FLStudioFactoryData%` and friends are looked up, then a dropped file or one near the `.flp` with the same name) |
+| plugin channels (Serum, FLEX, Fruit Kick…) | a phone instrument picked from the name (kick, snare, hat, clap, bass, pad, pluck, else lead), with all their notes |
+| patterns | patterns with every note per channel; longer than 16 bars → parts of 16 |
+| playlist pattern clips / audio clips | clips on the same rows (squeezed if FL used rows past 64); audio clips play straight to the master |
+| dropped audio | an audio clip at bar 1 on its own row |
+| dropped MIDI | a channel per track (drums on MIDI channel 10 split into kick / snare / clap / hat) and a pattern at bar 1 |
+
+Can't come across: plugin sounds and presets, effects, the mixer, automation, and anything not
+saved in the `.flp` yet. The window says what changed on the way. Without a `.flp` the tempo is
+FL's (from the playhead), else the MIDI's. The phone has room for 32 channels and 64 rows.
 
 ## How the link works
 
@@ -80,7 +108,7 @@ plugin to the Channel rack (Link makes no sound).
 
 ```sh
 cmake -S fl-plugin -B fl-plugin/build -DCMAKE_BUILD_TYPE=Release
-cmake --build fl-plugin/build --config Release --target MobileDawLink_VST3 MobileDawLink_Standalone mdl-receive
+cmake --build fl-plugin/build --config Release --target MobileDawLink_VST3 MobileDawLink_Standalone mdl-receive flp-reader-test
 
 cd fl-plugin/tests && npm install --no-save playwright peer@1.0.2 && cd ../..
 node fl-plugin/tests/link-test.mjs fl-plugin/build/mdl-receive
@@ -88,8 +116,14 @@ node fl-plugin/tests/plugin-test.mjs "fl-plugin/build/MobileDawLink_artefacts/Re
 ```
 
 - `link-test.mjs`: the C++ receiver against `qr-transfer.js` in Chromium through a local PeerServer.
+- `link-test.mjs` also sends: the C++ side shows a `send` code and a receiving phone gets the bytes.
 - `plugin-test.mjs`: the real plugin (Standalone, under Xvfb) receives a package, unpacks it, and
-  refuses one with a `../` entry.
+  refuses one with a `../` entry; then sends a made-up `.flp` + WAV to a receiving phone and checks
+  the project inside (`MDL_SEND_FILES="a.flp|b.wav"` starts that).
+- `flp-reader-test [file.flp]`: the `.flp` reader on projects built byte by byte (FL 21 and FL 9
+  layouts); with a file it also prints what it reads. `mdl-phone-package <dir> <files…>` builds the
+  phone package without FL. `app/src/test/.../FlToPhoneProjectTest.kt` checks that its
+  `project.json` opens with the app's own model.
 - `photo-reader-test`, `photo-plugin-test <scratch>` then `paste-script-test.py <scratch>`: Photo
   Notes on redrawn screenshots with known notes, its window driven with mouse events, and the FL
   script run against a stand-in for FL's `flpianoroll`. `--clipboard` (Windows, Mac) also pastes a

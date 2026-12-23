@@ -3,12 +3,13 @@
 //
 //   mdl-receive <out.zip> [--server host:port] [--insecure-ws] [--no-ice] [--reply-fail]
 //               [--ca <pem file>] [--until-code]
+//   mdl-receive --send <project.zip> [--name <name>] [same options]   (FL Studio -> phone)
 //
 // --until-code stops once the pairing server has given out the code (CI checks the real
 // 0.peerjs.com over verified TLS with the plugin's own CA bundle this way).
 //
 // Prints lines the test reads: "LINK <link>", "INCOMING <name> <size> <sounds>", "RECEIVED <path>",
-// "FAILED <text>".
+// "FAILED <text>"; when sending also "SENT" and "SAVED <ok> <text>".
 #include "QrReceiver.h"
 
 #include <condition_variable>
@@ -29,9 +30,15 @@ int main(int argc, char** argv) {
     }
     mdl::PairingServer server;
     bool replyFail = false, untilCode = false;
-    for (int i = 2; i < argc; ++i) {
+    std::string sendPath, sendName = "FL project";
+    const bool sending = std::string(argv[1]) == "--send";
+    if (sending && argc < 3) return 2;
+    if (sending) sendPath = argv[2];
+    for (int i = sending ? 3 : 2; i < argc; ++i) {
         std::string a = argv[i];
-        if (a == "--server" && i + 1 < argc) {
+        if (a == "--name" && i + 1 < argc) {
+            sendName = argv[++i];
+        } else if (a == "--server" && i + 1 < argc) {
             std::string hp = argv[++i];
             auto colon = hp.rfind(':');
             server.host = hp.substr(0, colon);
@@ -58,7 +65,7 @@ int main(int argc, char** argv) {
 
     mdl::ReceiverEvents ev;
     ev.code = [&](const std::string& code) {
-        std::cout << "LINK " << mdl::QrReceiver::link(code) << std::endl;
+        std::cout << "LINK " << (sending ? mdl::QrReceiver::sendLink(code) : mdl::QrReceiver::link(code)) << std::endl;
         if (!untilCode) return;
         std::lock_guard<std::mutex> lock(m);
         over = true;
@@ -87,6 +94,14 @@ int main(int argc, char** argv) {
         status = 0;
         cv.notify_all();
     };
+    ev.sent = [] { std::cout << "SENT" << std::endl; };
+    ev.saved = [&](bool ok, const std::string& text) {
+        std::cout << "SAVED " << (ok ? "ok" : "fail") << " " << text << std::endl;
+        std::lock_guard<std::mutex> lock(m);
+        over = true;
+        status = ok ? 0 : 3;
+        cv.notify_all();
+    };
     ev.failed = [&](const std::string& text) {
         std::cout << "FAILED " << text << std::endl;
         std::lock_guard<std::mutex> lock(m);
@@ -94,9 +109,10 @@ int main(int argc, char** argv) {
         cv.notify_all();
     };
 
-    mdl::QrReceiver receiver(server, ev, argv[1]);
+    mdl::QrReceiver receiver(server, ev, sending ? std::string() : std::string(argv[1]));
     self = &receiver;
-    receiver.start();
+    if (sending) receiver.startSending(sendPath, sendName, 0);
+    else receiver.start();
     std::unique_lock<std::mutex> lock(m);
     cv.wait(lock, [&] { return over; });
     lock.unlock();

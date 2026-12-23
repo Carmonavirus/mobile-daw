@@ -37,6 +37,14 @@ add_library(mdl_link STATIC src/link/QrReceiver.cpp src/link/QrReceiver.h)
 target_include_directories(mdl_link PUBLIC src/link)
 target_link_libraries(mdl_link PUBLIC LibDataChannel::LibDataChannelStatic PRIVATE nlohmann_json::nlohmann_json)
 
+# Reads saved FL Studio projects (.flp) for FL Studio -> phone (plain C++, no JUCE).
+add_library(mdl_flp STATIC src/fl/FlpReader.cpp src/fl/FlpReader.h)
+target_include_directories(mdl_flp PUBLIC src/fl)
+if(MDL_TESTS)
+    add_executable(flp-reader-test tests/flp_reader_test.cpp)
+    target_link_libraries(flp-reader-test PRIVATE mdl_flp)
+endif()
+
 # Reads notes off a picture of a piano roll (plain C++, no JUCE).
 add_library(mdl_photo STATIC src/photo/PhotoReader.cpp src/photo/PhotoReader.h)
 target_include_directories(mdl_photo PUBLIC src/photo)

@@ -97,6 +97,12 @@ fun QrTransferDialog(vm: DawViewModel) {
                             "This phone → FL Studio",
                             "Send the open song's stems, MIDI and sounds to the Mobile DAW Link plugin in FL Studio. Scan the code in its window.",
                         ) { vm.qrToFl() }
+                        Spacer(Modifier.height(8.dp))
+                        DirectionChoice(
+                            "FL Studio → this phone",
+                            "Get a saved FL project: tempo, channels, notes, samples and playlist. In Mobile DAW Link choose \"FL Studio → phone\", " +
+                                "drop the .flp and scan the code. Plugin sounds and effects stay in FL.",
+                        ) { vm.qrReceive(activity, showCode = false) }
                         val uri = LocalUriHandler.current
                         Text(
                             "Get the FL Studio plugin (Windows / Mac)",

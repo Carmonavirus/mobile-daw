@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.56", "2026-12-23T20:30:00Z",
+            listOf(
+                "FL Studio → this phone. Save your song in FL Studio, open Mobile DAW Link 1.2 in FL, choose FL Studio → phone and drop the .flp on it (plus any WAV or MIDI you want with it). Then on the phone open Projects → Transfer by QR → FL Studio → this phone and scan its code. The song opens here with FL's tempo, its channels, every pattern's notes, the samples of Sampler and audio clip channels, and patterns and audio clips where they were on the playlist. Plugin sounds (Serum, Sytrus, FLEX...) can't run on a phone, so those channels come with their notes and a phone sound; drop a WAV of a synth to bring its real sound. Effects, mixer and automation stay in FL.",
+            ),
+        ),
+        Release(
             "0.12.55", "2026-12-23T18:00:00Z",
             listOf(
                 "Send a project to a friend by QR. Projects → Transfer by QR now starts with Send to a friend: pick the project and a QR code appears. Your friend opens Projects → Transfer by QR → Get from a friend in their Mobile DAW and scans it (their camera app works too), and the whole project arrives as it was: every sound it uses, the mixer, effects and settings. It opens as a new project on their phone, so nothing of theirs is overwritten. Both phones need internet. Share on a project also has QR to a friend.",
