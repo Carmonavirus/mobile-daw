@@ -1,10 +1,12 @@
 #include "PhonePackage.h"
 #include "FlpReader.h"
+#include "TimeStretch.h"
 
 #include <juce_audio_formats/juce_audio_formats.h>
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <map>
 #include <set>
 
@@ -96,6 +98,14 @@ const char* drumLabel(const juce::String& instrument) {
     if (instrument == "CLAP") return "Clap";
     return "Hi-hat";
 }
+
+/** How FL changes a sample before playing it. */
+struct Change {
+    double factor = 1;     // how many times as long it gets
+    double cents = 0;      // pitch, on top of what [resample] does
+    bool resample = false; // like a record: longer is also lower
+    bool none() const { return std::abs(factor - 1) < 0.0005 && std::abs(cents) < 0.5; }
+};
 
 class Builder {
 public:
@@ -193,7 +203,7 @@ private:
             if (c->hasSample()) {
                 auto file = findSample(fromUtf8(c->samplePath), folder);
                 if (pc.name.isEmpty()) pc.name = juce::File::createFileWithoutCheckingPath(fromUtf8(c->samplePath).replaceCharacter('\\', '/')).getFileNameWithoutExtension();
-                if (auto s = sound(file); s != nullptr) {
+                if (auto s = sound(file, stretchOf(*c, 1.0, file)); s != nullptr) {
                     pc.instrument = "SAMPLE";
                     pc.sample = s->path;
                 } else {
@@ -260,7 +270,8 @@ private:
             const auto* c = flp.channel(it.channel);
             if (c == nullptr || !c->hasSample()) continue;
             auto file = findSample(fromUtf8(c->samplePath), folder);
-            const auto* s = sound(file);
+            const auto change = stretchOf(*c, it.stretch, file);
+            const auto* s = sound(file, change);
             if (s == nullptr) {
                 missing.addIfNotAlreadyThere(fromUtf8(c->name).isEmpty() ? file.getFileName() : fromUtf8(c->name));
                 continue;
@@ -272,20 +283,22 @@ private:
             a.path = s->path;
             a.name = (fromUtf8(c->name).isEmpty() ? s->name : fromUtf8(c->name)).substring(0, 40);
             a.fileSeconds = s->seconds;
-            // Audio clip offsets are milliseconds into the sample. The clip lasts as long as it
-            // does on FL's playlist (a time-stretched clip plays at the sample's own speed here).
-            a.offset = std::min(s->seconds, std::max(0.0, it.startOffset) / 1000.0);
-            a.seconds = std::max(0.01, std::min(s->seconds - a.offset, len * 60.0 / (bpm * kTicksPerBeat)));
+            // Audio clip offsets are milliseconds into the sample before stretching. The clip lasts
+            // as long as it does on FL's playlist.
+            const double shown = len * 60.0 / (bpm * kTicksPerBeat);
+            a.offset = std::min(s->seconds, std::max(0.0, it.startOffset) / 1000.0 * change.factor);
+            a.seconds = std::max(0.01, std::min(s->seconds - a.offset, shown));
             if (it.startOffset >= 0 && it.endOffset > it.startOffset) {
-                const double span = (it.endOffset - it.startOffset) / 1000.0;
-                if (std::abs(span - len * 60.0 / (bpm * kTicksPerBeat)) > 0.02 * span) stretched.insert(a.name);
+                // What is cut out of the sample should fill the clip, or the stretching was read wrong.
+                const double span = (it.endOffset - it.startOffset) / 1000.0 * change.factor;
+                if (std::abs(span - shown) > std::max(0.02 * span, 0.03)) unsure.insert(a.name);
             }
             audio.push_back(a);
         }
-        if (!stretched.empty()) {
+        if (!unsure.empty()) {
             juce::StringArray names;
-            for (auto& n : stretched) names.add(n);
-            out.notes.add("Time-stretched in FL, so on the phone they play at the sample's own speed: " + names.joinIntoString(", ") + ".");
+            for (auto& n : unsure) names.add(n);
+            out.notes.add("The speed of these may differ from FL (their time stretching couldn't be worked out): " + names.joinIntoString(", ") + ".");
         }
         if (!missing.isEmpty())
             out.notes.add(juce::String(missing.size() == 1 ? "This sample wasn't" : "These samples weren't") + " found on this computer: "
@@ -460,10 +473,39 @@ private:
         return {};
     }
 
-    /** Converts [f] to a WAV in the package once; null when it can't be read. */
-    const Sound* sound(const juce::File& f) {
+    /** The channel's time stretching for a playlist item with its own [ratio], at the phone's BPM. */
+    Change stretchOf(const mdl::flp::Channel& c, double ratio, const juce::File& f) {
+        Change out;
+        out.resample = c.resample;
+        if (!c.resample) out.cents = c.stretchCents;
+        if (c.stretchBeats > 0) {
+            const double seconds = secondsOf(f);
+            if (seconds <= 0) return {};
+            out.factor = c.stretchBeats * 60.0 / bpm / seconds;
+        } else if (c.resample) {
+            out.factor = std::pow(2.0, -c.stretchCents / 1200.0);
+        }
+        out.factor *= c.stretchMultiplier * ratio;
+        if (!(out.factor >= 0.05 && out.factor <= 20)) return {};
+        return out;
+    }
+
+    double secondsOf(const juce::File& f) {
+        if (!f.existsAsFile()) return 0;
+        auto [it, fresh] = lengths.emplace(f.getFullPathName(), 0.0);
+        if (fresh)
+            if (std::unique_ptr<juce::AudioFormatReader> r(formats.createReaderFor(f)); r != nullptr && r->sampleRate > 0)
+                it->second = static_cast<double>(r->lengthInSamples) / r->sampleRate;
+        return it->second;
+    }
+
+    /** Converts [f] to a WAV in the package, once for every [change]; null when it can't be read. */
+    const Sound* sound(const juce::File& f, Change change = {}) {
         if (!f.existsAsFile()) return nullptr;
-        const auto key = f.getFullPathName();
+        if (change.none()) change = {};
+        const auto key = f.getFullPathName()
+                         + (change.none() ? juce::String()
+                                          : "|" + juce::String(change.factor, 4) + "|" + juce::String(change.cents, 0) + (change.resample ? "r" : ""));
         if (auto it = sounds.find(key); it != sounds.end()) return it->second.path.isEmpty() ? nullptr : &it->second;
         auto& s = sounds[key];
         std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(f));
@@ -475,16 +517,37 @@ private:
         auto target = workDir.getChildFile("files").getChildFile(rel);
         target.getParentDirectory().createDirectory();
         const int channelsOut = static_cast<int>(std::min<juce::uint32>(2, reader->numChannels));
+        // Resampling needs no work on the samples: played at another rate they are just that much
+        // longer and lower, and the phone takes a WAV of any rate.
+        const double rate = change.resample ? std::max(1.0, std::round(reader->sampleRate / change.factor)) : reader->sampleRate;
+        juce::int64 length = reader->lengthInSamples;
+        std::vector<std::vector<float>> samples;
+        if (!change.none() && !change.resample) {
+            samples = stretchedSamples(*reader, channelsOut, change);
+            if (samples.empty()) return nullptr;
+            length = static_cast<juce::int64>(samples[0].size());
+        }
+        // Stretching moves peaks around, so a loud sound can end up over full scale: floats keep that.
+        float peak = 0;
+        for (auto& c : samples) for (float v : c) peak = std::max(peak, std::abs(v));
         {
             juce::WavAudioFormat wav;
             std::unique_ptr<juce::OutputStream> stream = std::make_unique<juce::FileOutputStream>(target);
             if (!static_cast<juce::FileOutputStream*>(stream.get())->openedOk()) return nullptr;
             std::unique_ptr<juce::AudioFormatWriter> writer(wav.createWriterFor(
                 stream, juce::AudioFormatWriterOptions{}
-                            .withSampleRate(reader->sampleRate)
+                            .withSampleRate(rate)
                             .withNumChannels(channelsOut)
-                            .withBitsPerSample(24)));
-            if (writer == nullptr || !writer->writeFromAudioReader(*reader, 0, reader->lengthInSamples)) {
+                            .withBitsPerSample(peak > 1.0f ? 32 : 24)));
+            bool ok = writer != nullptr;
+            if (ok && samples.empty()) {
+                ok = writer->writeFromAudioReader(*reader, 0, length);
+            } else if (ok) {
+                std::vector<const float*> from;
+                for (auto& c : samples) from.push_back(c.data());
+                ok = writer->writeFromFloatArrays(from.data(), channelsOut, static_cast<int>(length));
+            }
+            if (!ok) {
                 writer.reset();
                 target.deleteFile();
                 return nullptr;
@@ -493,9 +556,18 @@ private:
         usedPaths.insert(rel.toLowerCase());
         s.path = rel;
         s.name = f.getFileNameWithoutExtension();
-        s.seconds = static_cast<double>(reader->lengthInSamples) / reader->sampleRate;
+        s.seconds = static_cast<double>(length) / rate;
         files.add({target, rel});
         return &s;
+    }
+
+    static std::vector<std::vector<float>> stretchedSamples(juce::AudioFormatReader& reader, int channelCount, const Change& change) {
+        const auto n = static_cast<int>(std::min<juce::int64>(reader.lengthInSamples, std::numeric_limits<int>::max() / 32));
+        std::vector<std::vector<float>> source(static_cast<size_t>(channelCount), std::vector<float>(static_cast<size_t>(n)));
+        std::vector<float*> into;
+        for (auto& c : source) into.push_back(c.data());
+        if (!reader.read(into.data(), channelCount, 0, n)) return {};
+        return mdl::audio::stretch(source, reader.sampleRate, change.factor, change.cents);
     }
 
     // ------------------------------------------------------------ the .zip
@@ -604,7 +676,7 @@ private:
     juce::AudioFormatManager formats;
     juce::Array<juce::File> audioDrops, midiDrops;
     std::set<juce::String> usedAsSample;
-    std::set<juce::String> stretched;
+    std::set<juce::String> unsure;
     juce::String name, soundDir;
     int bpm = 140;
     int nextLane = 0;
@@ -615,7 +687,8 @@ private:
     std::vector<PClip> clips;
     std::vector<PAudio> audio;
 
-    std::map<juce::String, Sound> sounds;
+    std::map<juce::String, Sound> sounds; // by source file and Change
+    std::map<juce::String, double> lengths; // seconds, by source file
     std::set<juce::String> usedPaths;
     juce::Array<std::pair<juce::File, juce::String>> files;
     std::multimap<juce::String, juce::File> nearby;

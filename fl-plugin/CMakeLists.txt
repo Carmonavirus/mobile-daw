@@ -45,6 +45,18 @@ if(MDL_TESTS)
     target_link_libraries(flp-reader-test PRIVATE mdl_flp)
 endif()
 
+# Time stretching for audio clips FL Studio plays stretched (plain C++, no JUCE).
+add_library(mdl_stretch STATIC src/audio/TimeStretch.cpp src/audio/TimeStretch.h)
+target_include_directories(mdl_stretch PUBLIC src/audio)
+target_link_libraries(mdl_stretch PRIVATE signalsmith-stretch)
+if(MSVC)
+    target_compile_options(mdl_stretch PRIVATE /bigobj)
+endif()
+if(MDL_TESTS)
+    add_executable(time-stretch-test tests/time_stretch_test.cpp)
+    target_link_libraries(time-stretch-test PRIVATE mdl_stretch)
+endif()
+
 # Reads notes off a picture of a piano roll (plain C++, no JUCE).
 add_library(mdl_photo STATIC src/photo/PhotoReader.cpp src/photo/PhotoReader.h)
 target_include_directories(mdl_photo PUBLIC src/photo)

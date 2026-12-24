@@ -22,6 +22,12 @@ struct Channel {
     std::string plugin;        // FL's internal plugin name ("Fruity Wrapper", "Fruit Kick"); empty for samples
     std::string samplePath;    // the sample on disk as FL stored it (may hold %FLStudioFactoryData% etc.)
 
+    // The Time stretching box in the channel's settings.
+    double stretchBeats = 0;   // TIME: how long the whole sample is made, in beats; 0 = not set
+    int stretchCents = 0;      // PITCH
+    double stretchMultiplier = 1; // MUL
+    bool resample = true;      // mode "Resample": speed and pitch change together, like a record
+
     bool hasSample() const { return !samplePath.empty(); }
     bool isAutomation() const { return type == 5; }
     bool isLayer() const { return type == 3; }
@@ -52,12 +58,15 @@ struct PlaylistItem {
     // items count in ticks; audio clip items in milliseconds of the sample.
     double startOffset = -1;
     double endOffset = -1;
+    /** FL 2025+: this item's own stretch, on top of its channel's (2 = twice as long). */
+    double stretch = 1;
 };
 
 struct Project {
     int ppq = 96;
     double tempo = 0;          // BPM, 0 if the file didn't say (FL 2025+ doesn't, see tempoFromClips)
-    /** BPM worked out from trimmed audio clips (their length in ticks vs. in ms); 0 if none. */
+    /** BPM worked out from trimmed audio clips that aren't stretched (their length in ticks
+     *  vs. in ms); 0 if none. */
     double tempoFromClips = 0;
     std::string version;       // "20.8.4.2576"
     std::string title;

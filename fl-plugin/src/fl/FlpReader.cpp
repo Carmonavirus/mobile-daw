@@ -32,6 +32,7 @@ constexpr int kVersion = TEXT + 7;              // 199
 constexpr int kPluginInternalName = TEXT + 9;   // 201
 constexpr int kPluginName = TEXT + 11;          // 203
 constexpr int kInsertName = TEXT + 12;          // 204
+constexpr int kChannelParams = DATA + 7;         // 215
 constexpr int kNotes = DATA + 16;               // 224
 constexpr int kMixerParams = DATA + 17;         // 225
 constexpr int kPlaylist = DATA + 25;            // 233
@@ -164,6 +165,21 @@ bool read(const std::vector<uint8_t>& d, Project& out, std::string& error) {
         case kPluginName: if (ch) ch->name = text(v, n, unicode); break;
         case kChannelOldName: if (ch && ch->name.empty()) ch->name = text(v, n, unicode); break;
 
+        case kChannelParams: {
+            // Time stretching: TIME at 96, PITCH (cents) at 100, MUL (log2 * 10000) at 104, mode at 108
+            // (0 = Resample, the rest keep the pitch). TIME counts 192 to a beat, as a whole number
+            // in older files and a float in FL 2025+.
+            if (!ch || n < 112) break;
+            const uint32_t raw = u32(v + 96);
+            const double time = raw >= 0x3F000000u ? static_cast<double>(f32(v + 96)) : static_cast<double>(raw);
+            ch->stretchBeats = std::isfinite(time) && time > 0 && time < 1e8 ? time / 192.0 : 0;
+            ch->stretchCents = std::clamp(static_cast<int>(static_cast<int32_t>(u32(v + 100))), -4800, 4800);
+            const double mul = std::pow(2.0, static_cast<int32_t>(u32(v + 104)) / 10000.0);
+            ch->stretchMultiplier = mul >= 0.1 && mul <= 10 ? mul : 1;
+            ch->resample = u32(v + 108) == 0;
+            break;
+        }
+
         case kPatternNew: {
             auto& p = out.patterns[static_cast<int>(num)];
             p.iid = static_cast<int>(num);
@@ -221,6 +237,12 @@ bool read(const std::vector<uint8_t>& d, Project& out, std::string& error) {
                 if (index > kPatternBase) it.pattern = static_cast<int>(index - kPatternBase);
                 else it.channel = static_cast<int>(index);
                 if (it.track < 0) it.track = 0;
+                if (size == 88 && it.pattern == 0) {
+                    uint64_t bits = u32(e + 64) | static_cast<uint64_t>(u32(e + 68)) << 32;
+                    double ratio;
+                    std::memcpy(&ratio, &bits, 8);
+                    if (ratio >= 0.01 && ratio <= 100) it.stretch = ratio;
+                }
                 a.items.push_back(it);
             }
             break;
@@ -254,6 +276,9 @@ bool read(const std::vector<uint8_t>& d, Project& out, std::string& error) {
     if (out.tempo <= 0) {
         std::map<int, int> votes; // BPM * 10 -> clips
         for (auto& it : out.playlist) {
+            const Channel* c = out.channel(it.channel);
+            if (c && (c->stretchBeats > 0 || c->stretchMultiplier != 1 || (c->resample && c->stretchCents != 0))) continue;
+            if (it.stretch != 1) continue;
             if (it.pattern != 0 || it.startOffset < 0 || it.endOffset <= it.startOffset || it.length <= 0) continue;
             const double bpm = static_cast<double>(it.length) / out.ppq * 60000.0 / (it.endOffset - it.startOffset);
             if (bpm >= 20 && bpm <= 999) votes[static_cast<int>(std::lround(bpm * 10))] += 1;

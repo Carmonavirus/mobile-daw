@@ -172,6 +172,42 @@ void fl2025() {
     check(p.playlist[3].pattern == 3 && p.playlist[3].track == 5 && p.playlist[3].position == 7824, "pattern item");
 }
 
+// The Time stretching box (event 215) and FL 2025+'s stretch of a single playlist item.
+void stretched() {
+    auto params = [](uint32_t time, int cents, int mul, int mode) {
+        std::vector<uint8_t> d(96, 0);
+        put32(d, time); put32(d, uint32_t(cents)); put32(d, uint32_t(mul)); put32(d, uint32_t(mode));
+        d.resize(168, 0);
+        return d;
+    };
+    uint32_t bits;
+    const float time = 6142.0f;
+    std::memcpy(&bits, &time, 4);
+    Writer w;
+    w.u16(64, 0); w.u8(21, 4); w.text(203, "Loop"); w.text(196, "loop.wav"); w.data(215, params(bits, -600, 0, -1));
+    w.u16(64, 1); w.u8(21, 4); w.text(203, "Older"); w.text(196, "a.wav"); w.data(215, params(3072, 0, 10000, 0));
+    w.u16(64, 2); w.u8(21, 4); w.text(203, "Plain"); w.text(196, "b.wav"); w.data(215, params(0, 0, 0, -1));
+    auto half = item(0, 0, 1535, 0, -1, false, -1, 88);
+    const double ratio = 1535.0 / 3071.0;
+    std::memcpy(&half[64], &ratio, 8);
+    // Two cuts of the stretched loop must not decide the tempo; the one of the plain sample does.
+    std::vector<uint8_t> items;
+    auto cut = item(0, 0, 676, 0, 0.0f, false, 3523.118f, 88);
+    std::memcpy(&cut[64], &ratio, 8);
+    for (auto& it : {half, cut, cut, item(0, 2, 384, 1, 0.0f, false, 2000.0f, 88)}) items.insert(items.end(), it.begin(), it.end());
+    w.data(233, items);
+    mdl::flp::Project p;
+    std::string error;
+    check(mdl::flp::read(w.file(96), p, error), "reads a project with stretched clips");
+    check(std::abs(p.channel(0)->stretchBeats - 6142.0 / 192) < 1e-6 && p.channel(0)->stretchCents == -600 && !p.channel(0)->resample,
+          "stretch time (float), pitch, mode");
+    check(p.channel(1)->stretchBeats == 16 && std::abs(p.channel(1)->stretchMultiplier - 2) < 1e-9 && p.channel(1)->resample,
+          "stretch time (whole number), multiplier, Resample");
+    check(p.channel(2)->stretchBeats == 0 && p.channel(2)->stretchMultiplier == 1, "not stretched");
+    check(p.playlist[0].stretch == ratio && p.playlist[3].stretch == 1, "a playlist item's own stretch");
+    check(std::abs(p.tempoFromClips - 120) < 0.05, "stretched clips don't decide the tempo");
+}
+
 void broken() {
     mdl::flp::Project p;
     std::string error;
@@ -189,6 +225,7 @@ int main(int argc, char** argv) {
     modern();
     old();
     fl2025();
+    stretched();
     broken();
     if (argc > 1) {
         mdl::flp::Project p;
