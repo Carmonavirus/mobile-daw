@@ -37,13 +37,16 @@ jobs:
       - name: Build the command line receiver and the Standalone plugin
         run: |
           cmake -S fl-plugin -B fl-plugin/build -DCMAKE_BUILD_TYPE=Release
-          cmake --build fl-plugin/build -j4 --target mdl-receive MobileDawLink_Standalone photo-reader-test photo-plugin-test flp-reader-test
+          cmake --build fl-plugin/build -j4 --target mdl-receive MobileDawLink_Standalone mdl-phone-package photo-reader-test photo-plugin-test flp-reader-test time-stretch-test
       - name: Photo Notes and .flp reader tests (reading, editing, saving, MIDI, the FL paste script)
         run: |
           fl-plugin/build/photo-reader-test
           fl-plugin/build/flp-reader-test
+          fl-plugin/build/time-stretch-test
           xvfb-run -a fl-plugin/build/photo-plugin-test_artefacts/Release/photo-plugin-test photo-scratch
           python3 fl-plugin/tests/paste-script-test.py photo-scratch
+      - name: Phone package test (a stretched audio clip in an .flp)
+        run: python3 fl-plugin/tests/phone-package-test.py fl-plugin/build/mdl-phone-package_artefacts/Release/mdl-phone-package
       - name: Test tools
         working-directory: fl-plugin/tests
         run: |
@@ -68,12 +71,13 @@ jobs:
         shell: bash
         run: |
           cmake -S fl-plugin -B fl-plugin/build -A x64 -DMDL_CLI=OFF
-          cmake --build fl-plugin/build --config Release --parallel --target MobileDawLink_VST3 MobileDawLink_Standalone MobileDawPhotoNotes_VST3 MobileDawPhotoNotes_Standalone photo-reader-test photo-plugin-test flp-reader-test
+          cmake --build fl-plugin/build --config Release --parallel --target MobileDawLink_VST3 MobileDawLink_Standalone MobileDawPhotoNotes_VST3 MobileDawPhotoNotes_Standalone photo-reader-test photo-plugin-test flp-reader-test time-stretch-test
       - name: Photo Notes tests, with a real clipboard
         shell: bash
         run: |
           fl-plugin/build/Release/photo-reader-test.exe
           fl-plugin/build/Release/flp-reader-test.exe
+          fl-plugin/build/Release/time-stretch-test.exe
           fl-plugin/build/photo-plugin-test_artefacts/Release/photo-plugin-test.exe photo-scratch --clipboard
           python fl-plugin/tests/paste-script-test.py photo-scratch
       - name: Installer (Inno Setup)
@@ -106,11 +110,12 @@ jobs:
           cmake -S fl-plugin -B fl-plugin/build -DCMAKE_BUILD_TYPE=Release -DMDL_CLI=OFF \
             -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
           cmake --build fl-plugin/build -j4 --target MobileDawLink_VST3 MobileDawLink_AU MobileDawLink_Standalone \
-            MobileDawPhotoNotes_VST3 MobileDawPhotoNotes_AU MobileDawPhotoNotes_Standalone photo-reader-test photo-plugin-test flp-reader-test
+            MobileDawPhotoNotes_VST3 MobileDawPhotoNotes_AU MobileDawPhotoNotes_Standalone photo-reader-test photo-plugin-test flp-reader-test time-stretch-test
       - name: Photo Notes tests, with a real clipboard
         run: |
           fl-plugin/build/photo-reader-test
           fl-plugin/build/flp-reader-test
+          fl-plugin/build/time-stretch-test
           fl-plugin/build/photo-plugin-test_artefacts/Release/photo-plugin-test photo-scratch --clipboard
           python3 fl-plugin/tests/paste-script-test.py photo-scratch
       - name: Package (.pkg that installs into /Library/Audio/Plug-Ins)

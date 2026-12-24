@@ -63,6 +63,7 @@ target_link_libraries(MobileDawLink
         MdlAssets
         mdl_link
         mdl_flp
+        mdl_stretch
         juce::juce_audio_utils
         juce::juce_gui_extra
     PUBLIC
@@ -131,6 +132,7 @@ if(MDL_TESTS)
         JUCE_USE_MP3AUDIOFORMAT=1)
     target_link_libraries(mdl-phone-package PRIVATE
         mdl_flp
+        mdl_stretch
         juce::juce_audio_formats
         juce::juce_recommended_config_flags)
 endif()

@@ -315,6 +315,7 @@ The plugin is built from source with these libraries, fetched at pinned versions
 - **JUCE 8** (plugin framework, VST3 / AU / Standalone), https://github.com/juce-framework/JUCE: dual licensed, AGPLv3 or the JUCE licence (the free JUCE Starter licence covers projects under its revenue limit). The VST3 SDK it includes is MIT licensed (Steinberg Media Technologies). "VST" is a trademark of Steinberg Media Technologies GmbH.
 - **libdatachannel** (WebRTC data channels and WebSocket), https://github.com/paullouisageneau/libdatachannel, MPL 2.0, with its bundled **libjuice** (MPL 2.0), **usrsctp** (BSD 3-clause), **plog** (MIT) and **nlohmann/json** (MIT).
 - **Mbed TLS** (DTLS and TLS), https://github.com/Mbed-TLS/mbedtls, Apache 2.0.
+- **Signalsmith Stretch** and **Signalsmith Linear** (time stretching of audio clips), https://github.com/Signalsmith-Audio/signalsmith-stretch and https://github.com/Signalsmith-Audio/linear, Copyright (c) 2022-2025 Geraint Luff / Signalsmith Audio Ltd., MIT.
 - **QR Code generator** by Project Nayuki, https://github.com/nayuki/QR-Code-generator, MIT.
 - **Mozilla CA certificate bundle** (`fl-plugin/resources/cacert.pem`, from the certifi package), MPL 2.0: the roots trusted for the secure connection to the PeerJS pairing server.
 

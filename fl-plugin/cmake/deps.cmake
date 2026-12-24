@@ -42,6 +42,19 @@ set(BUILD_SHARED_LIBS ON)
 FetchContent_MakeAvailable(libdatachannel)
 set(BUILD_SHARED_LIBS OFF)
 
+# Signalsmith Stretch (and its FFT library): time stretching for FL Studio -> phone. Headers only.
+FetchContent_Declare(signalsmith-linear
+    GIT_REPOSITORY https://github.com/Signalsmith-Audio/linear.git
+    GIT_TAG 0.6.4
+    GIT_SHALLOW TRUE
+    EXCLUDE_FROM_ALL)
+FetchContent_Declare(signalsmith-stretch
+    GIT_REPOSITORY https://github.com/Signalsmith-Audio/signalsmith-stretch.git
+    GIT_TAG 1.4.0
+    GIT_SHALLOW TRUE
+    EXCLUDE_FROM_ALL)
+FetchContent_MakeAvailable(signalsmith-linear signalsmith-stretch)
+
 # JSON for the pairing server's messages and our own.
 if(NOT TARGET nlohmann_json::nlohmann_json)
     add_library(mdl_json INTERFACE)
