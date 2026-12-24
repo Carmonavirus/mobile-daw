@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.57", "2026-12-24T23:10:00Z",
+            listOf(
+                "Fits every phone. On smaller phones, or phones set to a bigger Display size or Font size, buttons were pushed off the screen; an audio clip's Delete button could vanish. The app now scales itself to fit the screen so it looks like it does on a normal-size phone, and rows of buttons in windows (Mute, Clone, Delete and others) move onto a second line instead of disappearing.",
+            ),
+        ),
+        Release(
             "0.12.56", "2026-12-23T20:30:00Z",
             listOf(
                 "FL Studio → this phone. Save your song in FL Studio, open Mobile DAW Link 1.2 in FL, choose FL Studio → phone and drop the .flp on it (plus any WAV or MIDI you want with it). Then on the phone open Projects → Transfer by QR → FL Studio → this phone and scan its code. The song opens here with FL's tempo, its channels, every pattern's notes, the samples of Sampler and audio clip channels, and patterns and audio clips where they were on the playlist. Plugin sounds (Serum, Sytrus, FLEX...) can't run on a phone, so those channels come with their notes and a phone sound; drop a WAV of a synth to bring its real sound. Effects, mixer and automation stay in FL.",

@@ -87,7 +87,7 @@ fun SharedAudioDialog(vm: DawViewModel) {
                 }
             }
             Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            com.mobiledaw.ui.ActionRow {
                 TextAction("Cancel", onClick = vm::dismissShared)
             }
         }

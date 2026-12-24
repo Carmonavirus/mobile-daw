@@ -87,7 +87,7 @@ fun RenameChannelDialog(vm: DawViewModel, channelId: Long, onDismiss: () -> Unit
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ActionRow {
             TextAction("Cancel", onClick = onDismiss)
             TextAction("Rename", strong = true) {
                 vm.setChannelName(channelId, name, custom = !keepOriginal)
@@ -136,8 +136,30 @@ fun TextAction(label: String, modifier: Modifier = Modifier, strong: Boolean = f
             .padding(horizontal = 16.dp, vertical = 9.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, fontSize = 14.sp, color = if (strong) DawColors.Paper else DawColors.Ink, fontWeight = FontWeight.Medium)
+        // One line always: in a tight row a wrapping label turned the button into a tall empty sliver.
+        Text(
+            label,
+            fontSize = 14.sp,
+            color = if (strong) DawColors.Paper else DawColors.Ink,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
+}
+
+/**
+ * A row of [TextAction] buttons that wraps onto a new line when the screen is too narrow (small
+ * phones, large font or display size), so no button is squeezed out of sight.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ActionRow(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    FlowRow(
+        modifier,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) { content() }
 }
 
 @Composable
@@ -164,7 +186,7 @@ fun ProjectsDialog(vm: DawViewModel, onDismiss: () -> Unit) {
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ActionRow {
             TextAction("Rename") { vm.renameProject(name); onDismiss() }
             TextAction("New project", strong = true) { vm.newProject(); onDismiss() }
             TextAction("Export audio") { onDismiss(); vm.openExport() }
@@ -293,13 +315,13 @@ fun ProjectShareDialog(vm: DawViewModel) {
                 Text(if (it.isEmpty()) "Couldn't save it to Downloads." else "Saved to $it.", fontSize = 13.sp, color = DawColors.Ink)
             }
             Spacer(Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ActionRow {
                 TextAction("Share", strong = true) { vm.sendSharedProject() }
                 TextAction("Save to Downloads") { vm.saveSharedProject() }
             }
             Spacer(Modifier.height(8.dp))
             val activity = androidx.compose.ui.platform.LocalContext.current
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ActionRow {
                 if (vm.qrCanScan) {
                     // A friend's phone: a code appears here and their Mobile DAW scans it.
                     TextAction("QR to a friend") {

@@ -70,7 +70,7 @@ fun CloudSyncSection(vm: DawViewModel) {
                 Text(it, fontSize = 12.sp, color = DawColors.Mute)
             }
             Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            com.mobiledaw.ui.ActionRow {
                 if (cloud.status == SyncStatus.SIGN_IN_AGAIN) {
                     TextAction("Sign in again", strong = true) { cloud.signIn() }
                 } else {

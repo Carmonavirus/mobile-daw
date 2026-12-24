@@ -157,5 +157,5 @@ fun DawTheme(content: @Composable () -> Unit) {
             surfaceContainer = DawColors.Card, surfaceContainerHigh = DawColors.Card,
         )
     }
-    MaterialTheme(colorScheme = scheme, content = content)
+    MaterialTheme(colorScheme = scheme) { FitToScreen(content) }
 }

@@ -133,7 +133,7 @@ fun ColumnScope.SampleDiggerPage(vm: DawViewModel) {
         current?.let { d ->
             item {
                 DigCard(d, big = true, onClick = { uri.openUri(d.youTubeUrl) })
-                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                com.mobiledaw.ui.ActionRow(Modifier.padding(vertical = 6.dp)) {
                     TextAction("Play on YouTube", strong = true) { uri.openUri(d.youTubeUrl) }
                     TextAction("Copy name") { clipboard.setText(AnnotatedString("${d.artist} - ${d.title}")) }
                     TextAction("Record info") { uri.openUri(d.musicBrainzUrl) }
