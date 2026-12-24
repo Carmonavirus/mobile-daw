@@ -127,7 +127,10 @@ public:
         name = safeName(name, "FL Studio");
         soundDir = "imports/" + name; // where the sounds go on the phone (relative to its files folder)
 
+        // The .flp's tempo; FL 2025+ files have none, so FL's own (the playhead), else what its
+        // audio clips say.
         double tempo = haveFlp && flp.tempo > 0 ? flp.tempo : input.hostBpm;
+        if (!(tempo > 0) && haveFlp) tempo = flp.tempoFromClips;
         if (!(tempo > 0)) tempo = midiTempo();
         bpm = tempo > 0 ? juce::jlimit(20, 999, juce::roundToInt(tempo)) : 140;
         if (tempo > 0 && std::abs(tempo - bpm) > 0.01)
@@ -248,8 +251,8 @@ private:
         for (auto& it : flp.playlist) {
             const int at = ticks(static_cast<double>(it.position));
             const int len = std::max(1, ticks(static_cast<double>(it.length)));
-            const int trim = ticks(std::max(0.0, it.startOffset));
             if (it.pattern > 0) {
+                const int trim = ticks(std::max(0.0, it.startOffset));
                 auto p = parts.find(it.pattern);
                 if (p != parts.end()) place(p->second, lane[it.track], at, trim, len);
                 continue;
@@ -269,9 +272,20 @@ private:
             a.path = s->path;
             a.name = (fromUtf8(c->name).isEmpty() ? s->name : fromUtf8(c->name)).substring(0, 40);
             a.fileSeconds = s->seconds;
-            a.offset = std::min(s->seconds, trim * 60.0 / (bpm * kTicksPerBeat));
+            // Audio clip offsets are milliseconds into the sample. The clip lasts as long as it
+            // does on FL's playlist (a time-stretched clip plays at the sample's own speed here).
+            a.offset = std::min(s->seconds, std::max(0.0, it.startOffset) / 1000.0);
             a.seconds = std::max(0.01, std::min(s->seconds - a.offset, len * 60.0 / (bpm * kTicksPerBeat)));
+            if (it.startOffset >= 0 && it.endOffset > it.startOffset) {
+                const double span = (it.endOffset - it.startOffset) / 1000.0;
+                if (std::abs(span - len * 60.0 / (bpm * kTicksPerBeat)) > 0.02 * span) stretched.insert(a.name);
+            }
             audio.push_back(a);
+        }
+        if (!stretched.empty()) {
+            juce::StringArray names;
+            for (auto& n : stretched) names.add(n);
+            out.notes.add("Time-stretched in FL, so on the phone they play at the sample's own speed: " + names.joinIntoString(", ") + ".");
         }
         if (!missing.isEmpty())
             out.notes.add(juce::String(missing.size() == 1 ? "This sample wasn't" : "These samples weren't") + " found on this computer: "
@@ -590,6 +604,7 @@ private:
     juce::AudioFormatManager formats;
     juce::Array<juce::File> audioDrops, midiDrops;
     std::set<juce::String> usedAsSample;
+    std::set<juce::String> stretched;
     juce::String name, soundDir;
     int bpm = 140;
     int nextLane = 0;

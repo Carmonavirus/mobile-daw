@@ -65,12 +65,13 @@ std::vector<uint8_t> note(uint32_t pos, int channel, uint32_t len, int key, int 
     return d;
 }
 
-std::vector<uint8_t> item(uint32_t pos, int index, uint32_t len, int track, float startOffset, bool fl21) {
+std::vector<uint8_t> item(uint32_t pos, int index, uint32_t len, int track, float startOffset, bool fl21, float endOffset = -1.0f, size_t size = 0) {
     std::vector<uint8_t> d;
     put32(d, pos); put16(d, 20480); put16(d, index); put32(d, len); put16(d, 499 - track); put16(d, 0);
     d.push_back(120); d.push_back(0); put16(d, 64); d.push_back(64); d.push_back(100); d.push_back(128); d.push_back(128);
-    putF(d, startOffset); putF(d, -1.0f);
+    putF(d, startOffset); putF(d, endOffset);
     if (fl21) d.resize(d.size() + 28, 0);
+    if (size) d.resize(size, 0);
     return d;
 }
 
@@ -146,6 +147,31 @@ void old() {
     check(p.playlist.size() == 1 && p.playlist[0].position == 96 && p.playlist[0].track == 1, "32-byte playlist items");
 }
 
+// FL 2025+: 88-byte playlist items, no tempo event, audio clip offsets in milliseconds.
+void fl2025() {
+    Writer w;
+    w.data(199, {'2', '6', '.', '2', '.', '2', '.', '5', '8', '8', '5', 0});
+    w.u16(64, 0); w.u8(21, 4); w.text(201, ""); w.text(203, "Take"); w.text(196, "C:\\Rec\\take.wav");
+    w.u16(65, 3); w.text(193, "drums");
+    w.data(224, note(0, 0, 24, 60, 100));
+    w.u16(99, 0);
+    std::vector<uint8_t> items;
+    // At 129 BPM, 31 bars (11904 ticks) are 57674.4 ms; one clip is stretched (disagrees).
+    for (auto& it : {item(1351, 0, 11904, 10, 5813.954f, false, 63488.391f, 88), item(0, 0, 24, 11, 3953.488f, false, 4069.766f, 88),
+                     item(0, 0, 384, 9, 0.0f, false, 2000.0f, 88), item(7824, 20483, 1776, 5, 0.0f, false, 0.0f, 88)})
+        items.insert(items.end(), it.begin(), it.end());
+    w.data(233, items);
+    mdl::flp::Project p;
+    std::string error;
+    check(mdl::flp::read(w.file(96), p, error), "reads an FL 2025 project");
+    check(p.tempo == 0 && std::abs(p.tempoFromClips - 129.0) < 0.05, "tempo worked out from its audio clips");
+    check(p.playlist.size() == 4, "88-byte playlist items");
+    check(p.playlist[0].channel == 0 && p.playlist[0].track == 10 && p.playlist[0].position == 1351 && p.playlist[0].length == 11904,
+          "audio clip item: where and how long");
+    check(std::abs(p.playlist[0].startOffset - 5813.954) < 0.01 && std::abs(p.playlist[0].endOffset - 63488.391) < 0.01, "audio clip offsets (ms)");
+    check(p.playlist[3].pattern == 3 && p.playlist[3].track == 5 && p.playlist[3].position == 7824, "pattern item");
+}
+
 void broken() {
     mdl::flp::Project p;
     std::string error;
@@ -162,6 +188,7 @@ void broken() {
 int main(int argc, char** argv) {
     modern();
     old();
+    fl2025();
     broken();
     if (argc > 1) {
         mdl::flp::Project p;

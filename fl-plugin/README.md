@@ -58,7 +58,9 @@ PyFLP's documentation) and `src/plugin/PhonePackage.cpp` turns it into the phone
 | dropped MIDI | a channel per track (drums on MIDI channel 10 split into kick / snare / clap / hat) and a pattern at bar 1 |
 
 Can't come across: plugin sounds and presets, effects, the mixer, automation, and anything not
-saved in the `.flp` yet. The window says what changed on the way. Without a `.flp` the tempo is
+saved in the `.flp` yet; time-stretched audio clips play at the sample's own speed. The window
+says what changed on the way. FL 2025+ files carry no tempo event: the plugin uses FL's own tempo
+(the playhead), else the tempo the trimmed audio clips agree on (ticks vs. ms). Without a `.flp` the tempo is
 FL's (from the playhead), else the MIDI's. The phone has room for 32 channels and 64 rows.
 
 ## How the link works
