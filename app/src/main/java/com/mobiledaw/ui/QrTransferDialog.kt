@@ -153,7 +153,7 @@ fun QrTransferDialog(vm: DawViewModel) {
                     }
                 }
                 Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                com.mobiledaw.ui.ActionRow {
                     if (state.forCode == null) TextAction("Back") { vm.openQr() }
                     TextAction("Cancel") { vm.closeQr() }
                 }
@@ -196,7 +196,7 @@ fun QrTransferDialog(vm: DawViewModel) {
         is QrState.Done -> DawDialog(vm::closeQr, state.title) {
             Text(state.text, fontSize = 14.sp, color = DawColors.InkSoft)
             Spacer(Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            com.mobiledaw.ui.ActionRow {
                 TextAction("OK", strong = true) { vm.closeQr() }
                 if (!state.ok) TextAction("Try again") { vm.openQr() }
             }
@@ -236,7 +236,7 @@ private fun FlStudioPage(vm: DawViewModel, state: QrState.Menu, activity: androi
         selected = !vm.flDrumAudio,
     ) { vm.chooseFlDrumAudio(false) }
     Spacer(Modifier.height(14.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    com.mobiledaw.ui.ActionRow {
         TextAction(if (state.forCode != null) "Send to FL Studio" else "Scan FL Studio's code", strong = true) { vm.qrFlGo(activity) }
         if (state.forCode == null) TextAction("Back") { vm.openQr() }
         TextAction("Cancel") { vm.closeQr() }

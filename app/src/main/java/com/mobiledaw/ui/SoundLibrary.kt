@@ -762,19 +762,19 @@ private fun FreesoundAccount(fs: FreesoundClient, onChanged: () -> Unit) {
             fontSize = 12.sp, color = DawColors.Muted,
         )
         Text(FreesoundClient.CALLBACK_URL, fontSize = 12.sp, color = DawColors.Ink)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        com.mobiledaw.ui.ActionRow {
             TextAction("Copy callback URL") { clipboard.setText(AnnotatedString(FreesoundClient.CALLBACK_URL)) }
             TextAction("Edit credential") { uri.openUri(FreesoundClient.APPLY_URL) }
         }
         TextInput("Client id", clientId) { clientId = it }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        com.mobiledaw.ui.ActionRow {
             TextAction("1. Open sign-in") {
                 fs.clientId = clientId
                 uri.openUri(fs.authorizeUrl())
             }
         }
         TextInput("2. Paste the code Freesound shows", code) { code = it }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        com.mobiledaw.ui.ActionRow {
             TextAction("3. Finish sign-in", strong = true) {
                 fs.clientId = clientId
                 scope.launch {
@@ -983,7 +983,7 @@ private fun FreesoundFilterPanel(initial: FreesoundFilters, onApply: (FreesoundF
             }
         }
         Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        com.mobiledaw.ui.ActionRow {
             TextAction("Apply", strong = true) {
                 val lo = bpmMin.toIntOrNull()?.coerceIn(1, 400)
                 val hi = bpmMax.toIntOrNull()?.coerceIn(1, 400)

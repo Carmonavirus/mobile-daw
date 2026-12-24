@@ -57,7 +57,7 @@ fun LinkImportDialog(vm: DawViewModel) {
             color = DawColors.Muted,
         )
         Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        com.mobiledaw.ui.ActionRow {
             TextAction("Cancel", onClick = ::close)
             TextAction("Paste") {
                 LinkImport.findLink(runCatching { clipboard.getText()?.text }.getOrNull())?.let { link = it }
@@ -104,7 +104,7 @@ fun LinkDownloadsSection(vm: DawViewModel) {
     )
     Spacer(Modifier.height(8.dp))
     val changed = url.trim() != vm.linkService.url || key.trim() != vm.linkService.key
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    com.mobiledaw.ui.ActionRow {
         TextAction(if (changed) "Save" else "Saved", strong = changed) { vm.changeLinkService(url, key) }
         if (vm.linkService.isSet) {
             TextAction("Remove") {

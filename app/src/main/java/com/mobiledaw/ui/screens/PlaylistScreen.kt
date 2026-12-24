@@ -1432,14 +1432,13 @@ private fun AudioClipWindow(vm: DawViewModel, id: Long, onDismiss: () -> Unit) {
             snapTo = 1f,
         ) { v -> set { it.copy(gain = v) } }
 
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        com.mobiledaw.ui.ActionRow(Modifier.padding(top = 8.dp)) {
             TextAction(if (clip.muted) "Unmute" else "Mute") { set { it.copy(muted = !it.muted) } }
             if (clip.reverse || clip.pitchSemis != 0 || clip.gain != 1f) {
                 TextAction("Reset") { set { it.copy(reverse = false, pitchSemis = 0, gain = 1f) } }
             }
             // Clone: the same clip again, right after this one.
             TextAction("Clone") { vm.cloneAudioClip(id); onDismiss() }
-            Spacer(Modifier.weight(1f))
             TextAction("Delete") { vm.deleteAudioClip(id); onDismiss() }
         }
         // FL-style Make unique: this piece gets its own sound file with only the part it plays.
@@ -1462,7 +1461,7 @@ private fun AudioClipWindow(vm: DawViewModel, id: Long, onDismiss: () -> Unit) {
             }
         }
         if (!vm.makingUnique && !(sharing <= 1 && wholeFile)) {
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            com.mobiledaw.ui.ActionRow(Modifier.padding(top = 6.dp)) {
                 TextAction("Make unique") { vm.makeAudioClipUnique(id) }
                 if (sharing > 1) TextAction("All $sharing pieces") { vm.makeAudioClipUnique(id, allPieces = true) }
             }
@@ -1557,17 +1556,16 @@ private fun PatternClipWindow(vm: DawViewModel, index: Int, onDismiss: () -> Uni
                 modifier = Modifier.padding(top = 4.dp),
             )
         }
-        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        com.mobiledaw.ui.ActionRow(Modifier.padding(top = 12.dp)) {
             TextAction("Edit pattern") {
                 vm.selectPattern(pattern.id)
                 vm.showRack()
                 onDismiss()
             }
             TextAction(if (clip.muted) "Unmute" else "Mute") { vm.setPatternClip(index, clip.copy(muted = !clip.muted)) }
-            Spacer(Modifier.weight(1f))
             TextAction("Delete") { vm.deletePatternClip(index); onDismiss() }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        com.mobiledaw.ui.ActionRow(Modifier.padding(top = 8.dp)) {
             // Copy: the same pattern again, right after this clip.
             TextAction("Copy") { vm.duplicatePatternClip(index); onDismiss() }
             // Clone: this clip gets a new, independent pattern.
