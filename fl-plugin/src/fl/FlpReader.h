@@ -48,12 +48,17 @@ struct PlaylistItem {
     int track = 0;             // 0-based playlist track
     int pattern = 0;           // pattern iid, or 0 for a channel (audio clip) item
     int channel = -1;          // channel iid for audio clip items
-    double startOffset = -1;   // ticks cut from the start (< 0: none)
+    // Where the item starts and ends inside its source (< 0: not set, the whole source). Pattern
+    // items count in ticks; audio clip items in milliseconds of the sample.
+    double startOffset = -1;
+    double endOffset = -1;
 };
 
 struct Project {
     int ppq = 96;
-    double tempo = 0;          // BPM, 0 if the file didn't say
+    double tempo = 0;          // BPM, 0 if the file didn't say (FL 2025+ doesn't, see tempoFromClips)
+    /** BPM worked out from trimmed audio clips (their length in ticks vs. in ms); 0 if none. */
+    double tempoFromClips = 0;
     std::string version;       // "20.8.4.2576"
     std::string title;
     std::map<int, Channel> channels;   // by iid

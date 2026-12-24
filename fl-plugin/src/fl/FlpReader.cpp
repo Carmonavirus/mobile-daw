@@ -197,8 +197,16 @@ bool read(const std::vector<uint8_t>& d, Project& out, std::string& error) {
         case kArrangementNew: arrangement = static_cast<int>(num); arrangements[arrangement]; ch = nullptr; break;
         case kArrangementCurrent: current = static_cast<int>(num); break;
         case kPlaylist: {
-            // 32 bytes per item, 60 from FL 21 on.
-            const size_t size = (n % 60 == 0) ? 60 : 32;
+            // 32 bytes per item, 60 from FL 21, 88 in FL 2025+. Every item says 20480 at +4,
+            // which tells the sizes apart.
+            size_t size = 0;
+            for (size_t candidate : {88, 60, 32}) {
+                if (n == 0 || n % candidate != 0) continue;
+                bool ok = true;
+                for (size_t i = 0; i + candidate <= n && ok; i += candidate) ok = u16(v + i + 4) == kPatternBase;
+                if (ok) { size = candidate; break; }
+            }
+            if (size == 0) break; // a layout we don't know: leave the playlist out rather than guess
             auto& a = arrangements[arrangement];
             for (size_t i = 0; i + size <= n; i += size) {
                 const uint8_t* e = v + i;
@@ -207,8 +215,9 @@ bool read(const std::vector<uint8_t>& d, Project& out, std::string& error) {
                 const uint32_t index = u16(e + 6);
                 it.length = u32(e + 8);
                 it.track = 499 - static_cast<int>(u16(e + 12)); // stored reversed
-                const float start = f32(e + 24);
-                it.startOffset = std::isfinite(start) && start > 0 ? start : -1;
+                const float start = f32(e + 24), stop = f32(e + 28);
+                it.startOffset = std::isfinite(start) && start >= 0 ? start : -1;
+                it.endOffset = std::isfinite(stop) && stop >= 0 ? stop : -1;
                 if (index > kPatternBase) it.pattern = static_cast<int>(index - kPatternBase);
                 else it.channel = static_cast<int>(index);
                 if (it.track < 0) it.track = 0;
@@ -239,6 +248,21 @@ bool read(const std::vector<uint8_t>& d, Project& out, std::string& error) {
         out.playlist = chosen->items;
         out.trackNames = chosen->trackNames;
     }
+    // No tempo event (FL 2025+): a trimmed audio clip is [length] ticks long on the playlist and
+    // (end - start) ms long in its sample; the tempo most clips agree on wins (time-stretched
+    // clips disagree).
+    if (out.tempo <= 0) {
+        std::map<int, int> votes; // BPM * 10 -> clips
+        for (auto& it : out.playlist) {
+            if (it.pattern != 0 || it.startOffset < 0 || it.endOffset <= it.startOffset || it.length <= 0) continue;
+            const double bpm = static_cast<double>(it.length) / out.ppq * 60000.0 / (it.endOffset - it.startOffset);
+            if (bpm >= 20 && bpm <= 999) votes[static_cast<int>(std::lround(bpm * 10))] += 1;
+        }
+        int best = 0;
+        for (auto& [b, n] : votes)
+            if (n > best) { best = n; out.tempoFromClips = b / 10.0; }
+    }
+
     // Pattern items pointing at patterns that don't exist are dropped.
     std::vector<PlaylistItem> kept;
     for (auto& it : out.playlist)
