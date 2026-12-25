@@ -2,7 +2,6 @@ package com.mobiledaw.model
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -67,7 +66,7 @@ class ClipSlotsTest {
     }
 
     @Test
-    fun differentMixerSettingsUseDifferentSlotsAndMutedClipsNone() {
+    fun differentMixerSettingsUseDifferentSlotsAndMutedClipsKeepTheirs() {
         val a = clip(1L, "a.wav", 0f, 1f, 4f)
         val louder = clip(2L, "a.wav", 1f, 1f, 4f).copy(gain = 1.5f)
         val reversed = clip(3L, "a.wav", 2f, 1f, 4f).copy(reverse = true)
@@ -75,7 +74,8 @@ class ClipSlotsTest {
         val muted = clip(5L, "a.wav", 0f, 1f, 4f).copy(muted = true)
         val layout = ClipSlots.layout(Project(name = "t", channels = channels(2), patterns = emptyList(), audioClips = listOf(a, louder, reversed, routed, muted)))
         assertEquals(4, layout.slots.size)
-        assertNull(layout.of(muted))
+        // A muted clip keeps its place (same slot as `a`), so muting it while playing moves nothing.
+        assertEquals(layout.of(a), layout.of(muted))
         assertEquals(listOf(2, 3, 4, 5), listOf(a, louder, reversed, routed).map { layout.of(it)!!.first })
     }
 

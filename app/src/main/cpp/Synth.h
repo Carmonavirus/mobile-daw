@@ -54,6 +54,10 @@ struct Voice {
     double sliceLo = -1.0;
     double sliceHi = -1.0;
     int64_t sliceGate = 0;
+    // The song event that started this voice (its start tick and pitch as sent), or -1 for
+    // previews. Lets a live edit stop exactly the sounds whose notes or clips went away.
+    int64_t srcStart = -1;
+    int srcPitch = -1;
 };
 
 class Synth {

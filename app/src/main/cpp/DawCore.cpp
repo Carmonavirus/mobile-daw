@@ -440,6 +440,62 @@ void Core::resumeLongSamples() {
         if (tick_ >= e.start + e.length) continue;
         if (Voice* v = trigger(e.channel, e.pitch, e.velocity, 0)) {
             v->phase1 += static_cast<double>(tick_ - e.start) * samplesPerTick * v->phase2;
+            v->srcStart = e.start;
+            v->srcPitch = e.pitch;
+        }
+    }
+}
+
+namespace {
+bool hasEvent(const Sequence* seq, int channel, int64_t start, int pitch) {
+    const auto& ev = seq->events;
+    auto it = std::lower_bound(ev.begin(), ev.end(), start,
+                               [](const NoteEvent& e, int64_t t) { return e.start < t; });
+    for (; it != ev.end() && it->start == start; ++it)
+        if (it->channel == channel && it->pitch == pitch) return true;
+    return false;
+}
+}  // namespace
+
+void Core::followLiveEdit(const Sequence* old) {
+    // 1. Sample voices (drums, one-shots, audio clips) whose event is gone fade out in 10 ms.
+    const float step = 1.0f / (0.01f * static_cast<float>(sampleRate_));
+    for (int c = 0; c < kMaxChannels; ++c) {
+        for (auto& v : voices_[c]) {
+            if (!v.active || v.srcStart < 0) continue;
+            if (!hasEvent(current_, c, v.srcStart, v.srcPitch) && v.fadeStep == 0.0f) v.fadeStep = step;
+        }
+    }
+    // 2. Wavetable notes still held from an event that is gone get their note-off.
+    for (const auto& e : old->events) {
+        if (e.start > tick_) break;
+        if (tick_ >= e.start + e.length) continue;
+        if (e.channel < 0 || e.channel >= kMaxChannels) continue;
+        if (params_[e.channel].instrument.load() != kWavetable) continue;
+        if (hasEvent(current_, e.channel, e.start, e.pitch)) continue;
+        int pitch = e.pitch, tune = 0;
+        if (pitch >= 256) {
+            tune = (pitch >> 8) - kTuneBias;
+            pitch &= 0xFF;
+        }
+        const int key = std::clamp(pitch + tune + params_[e.channel].pitchSemis.load(), 0, 127);
+        synths_[static_cast<size_t>(e.channel)].noteOff(key);
+    }
+    // 3. Audio clips that should be sounding now but aren't (just unmuted) start mid-way.
+    const double samplesPerTick = sampleRate_ * 60.0 / (std::max(bpm_.load(), 20.0f) * kTicksPerBeat);
+    for (const auto& e : current_->events) {
+        if (e.start > tick_) break;
+        if (e.channel < 0 || e.channel >= kMaxChannels) continue;
+        if (!params_[e.channel].resumeMidway.load()) continue;
+        if (tick_ >= e.start + e.length) continue;
+        bool sounding = false;
+        for (const auto& v : voices_[e.channel])
+            if (v.active && v.fadeStep == 0.0f && v.srcStart == e.start && v.srcPitch == e.pitch) { sounding = true; break; }
+        if (sounding) continue;
+        if (Voice* v = trigger(e.channel, e.pitch, e.velocity, 0)) {
+            v->phase1 += static_cast<double>(tick_ - e.start) * samplesPerTick * v->phase2;
+            v->srcStart = e.start;
+            v->srcPitch = e.pitch;
         }
     }
 }
@@ -609,6 +665,8 @@ Voice* Core::trigger(int channel, int pitch, float velocity, int64_t gateSamples
     }
     // Drums ignore note length, they ring out naturally.
     Synth::start(*target, pitch, velocity, isDrum(instrument) ? 0 : std::max<int64_t>(gateSamples, 1));
+    target->srcStart = -1;  // the caller tags it when a song event started it
+    target->srcPitch = -1;
     if (instrument == kSample) {
         const SampleData* data = sample_[channel];
         const float rate = data ? data->sampleRate : static_cast<float>(sampleRate_);
@@ -699,7 +757,10 @@ void Core::advanceTick(const Sequence* seq) {
     while (eventIndex_ < ev.size() && ev[eventIndex_].start <= tick_) {
         const auto& e = ev[eventIndex_];
         if (e.start == tick_) {
-            trigger(e.channel, e.pitch, e.velocity, static_cast<int64_t>(e.length * samplesPerTick));
+            if (Voice* v = trigger(e.channel, e.pitch, e.velocity, static_cast<int64_t>(e.length * samplesPerTick))) {
+                v->srcStart = e.start;
+                v->srcPitch = e.pitch;
+            }
         }
         ++eventIndex_;
     }
@@ -748,7 +809,8 @@ void Core::renderBlock(float* out, int frames, bool withClick) {
     // so the audio thread never frees memory.
     if (retired_.load() == nullptr) {
         if (Sequence* next = pending_.exchange(nullptr)) {
-            retired_.store(current_);
+            Sequence* old = current_;
+            retired_.store(old);
             current_ = next;
             if (tick_ >= current_->loopTicks) tick_ = 0;
             // Events on the current tick already fired from the previous sequence.
@@ -756,6 +818,7 @@ void Core::renderBlock(float* out, int frames, bool withClick) {
                 std::upper_bound(current_->events.begin(), current_->events.end(), tick_,
                                  [](int64_t t, const NoteEvent& e) { return t < e.start; }) -
                 current_->events.begin());
+            if (old && playing_.load() && wasPlaying_) followLiveEdit(old);
         }
     }
 
