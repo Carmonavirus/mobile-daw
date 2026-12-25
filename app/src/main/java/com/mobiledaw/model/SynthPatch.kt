@@ -18,6 +18,11 @@ data class SynthPatch(
     val params: Map<String, Float> = emptyMap(),
     /** True once a knob was turned after loading the preset. */
     val edited: Boolean = false,
+    /**
+     * An imported wavetable (.wav path under the app's files folder) that oscillators set to
+     * table [com.mobiledaw.audio.SynthEngine.USER_TABLE] play. Null = none.
+     */
+    val wavetable: String? = null,
 ) {
     fun value(name: String): Float = params[name] ?: SynthParams.byName(name)?.default ?: 0f
 
@@ -27,7 +32,7 @@ data class SynthPatch(
     fun toArray(): FloatArray = FloatArray(SynthParams.all.size) { i -> value(SynthParams.all[i].name) }
 
     companion object {
-        fun from(preset: SynthPreset) = SynthPatch(preset.name, preset.category, preset.params)
+        fun from(preset: SynthPreset) = SynthPatch(preset.name, preset.category, preset.params, wavetable = preset.wavetable)
     }
 }
 
@@ -37,6 +42,8 @@ data class SynthPreset(
     val name: String,
     val category: String,
     val params: Map<String, Float> = emptyMap(),
+    /** An imported wavetable the preset plays (see [SynthPatch.wavetable]). */
+    val wavetable: String? = null,
 )
 
 @Serializable

@@ -1,12 +1,33 @@
 // JNI entry points for com.mobiledaw.audio.SynthEngine (the wavetable synth).
 #include <jni.h>
 
+#include <map>
+#include <memory>
+#include <mutex>
+#include <string>
 #include <vector>
 
 #include "AudioEngine.h"
 #include "wavesynth/WaveSynth.h"
 
 daw::AudioEngine& dawSharedEngine();
+
+namespace {
+// Imported wavetables by key (the file's path). Never freed while the app runs, because the
+// audio thread may still be reading one; each is about half a megabyte.
+std::mutex gUserTablesMutex;
+std::map<std::string, std::unique_ptr<wavesynth::Wavetable>> gUserTables;
+
+const wavesynth::Wavetable* findUserTable(JNIEnv* env, jstring key) {
+    if (key == nullptr) return nullptr;
+    const char* chars = env->GetStringUTFChars(key, nullptr);
+    std::string k(chars);
+    env->ReleaseStringUTFChars(key, chars);
+    std::lock_guard<std::mutex> lock(gUserTablesMutex);
+    auto it = gUserTables.find(k);
+    return it == gUserTables.end() ? nullptr : it->second.get();
+}
+}  // namespace
 
 extern "C" {
 
@@ -41,6 +62,38 @@ JNIEXPORT void JNICALL Java_com_mobiledaw_audio_SynthEngine_tableShape(
     const jsize n = env->GetArrayLength(out);
     std::vector<float> tmp(static_cast<size_t>(n));
     wavesynth::Bank::get().shape(table, position, tmp.data(), n);
+    env->SetFloatArrayRegion(out, 0, n, tmp.data());
+}
+
+JNIEXPORT jboolean JNICALL Java_com_mobiledaw_audio_SynthEngine_hasUserTable(JNIEnv* env, jobject, jstring key) {
+    return findUserTable(env, key) != nullptr ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL Java_com_mobiledaw_audio_SynthEngine_loadUserTable(
+    JNIEnv* env, jobject, jstring key, jfloatArray samples, jint cycleSize) {
+    if (key == nullptr || samples == nullptr || cycleSize < 8) return;
+    const jsize n = env->GetArrayLength(samples);
+    const int cycles = n / cycleSize;
+    if (cycles < 1) return;
+    std::vector<float> tmp(static_cast<size_t>(n));
+    env->GetFloatArrayRegion(samples, 0, n, tmp.data());
+    auto table = std::make_unique<wavesynth::Wavetable>(wavesynth::buildWavetable(tmp.data(), cycleSize, cycles));
+    const char* chars = env->GetStringUTFChars(key, nullptr);
+    std::string k(chars);
+    env->ReleaseStringUTFChars(key, chars);
+    std::lock_guard<std::mutex> lock(gUserTablesMutex);
+    gUserTables.emplace(k, std::move(table));  // keeps the first one if two threads raced
+}
+
+JNIEXPORT void JNICALL Java_com_mobiledaw_audio_SynthEngine_setChannelTable(JNIEnv* env, jobject, jint channel, jstring key) {
+    dawSharedEngine().core().setSynthTable(channel, findUserTable(env, key));
+}
+
+JNIEXPORT void JNICALL Java_com_mobiledaw_audio_SynthEngine_userTableShape(
+    JNIEnv* env, jobject, jstring key, jfloat position, jfloatArray out) {
+    const jsize n = env->GetArrayLength(out);
+    std::vector<float> tmp(static_cast<size_t>(n), 0.0f);
+    if (const auto* wt = findUserTable(env, key)) wavesynth::shapeOf(*wt, position, tmp.data(), n);
     env->SetFloatArrayRegion(out, 0, n, tmp.data());
 }
 

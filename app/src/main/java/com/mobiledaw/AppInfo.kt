@@ -26,9 +26,16 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
-            "0.12.59", "2026-12-25T13:10:00Z",
+            "0.12.60", "2026-12-25T13:40:00Z",
             listOf(
                 "Mute works while the song plays. Muting a playlist row (or a clip) now silences it straight away, even long audio clips and stems that were already sounding; before, they kept playing until you pressed pause and play. Unmuting brings a long audio clip back in from the point the song is at. Other rows play on without a gap.",
+            ),
+        ),
+        Release(
+            "0.12.59", "2026-12-25T13:30:00Z",
+            listOf(
+                "Import pack. Settings → Sounds → Drum kits → Import pack takes any sample pack .zip (or folder), even ones made for Serum, Kontakt or other plugins, and sorts it out: one-shots and loops become a drum kit; samples named after notes (\"Rhodes C3\", \"Piano_F#2_v2\") become a playable instrument spread across the keyboard, with velocity layers; .sfz instruments and .sf2 SoundFonts are added; Serum and Vital wavetables (.wav) go to the wavetable synth. Anything that needs the original plugin (Serum/Vital presets, Kontakt .nki and its locked .ncw samples, Analog Lab presets) is skipped, and a summary lists what was added and what was skipped. Sharing a .zip to the app that isn't a project does the same.",
+                "Wavetable synth: imported wavetables. Tap an oscillator's table name → Imported wavetables to play one; the position knob moves through its frames.",
             ),
         ),
         Release(

@@ -273,6 +273,43 @@ Wavetable build(const TableDef& def) {
 
 }  // namespace
 
+Wavetable buildWavetable(const float* cycles, int cycleSize, int cycleCount) {
+    TableDef def{"Imported", nullptr};
+    if (cycles == nullptr || cycleSize < 8 || cycleCount < 1) {
+        def.fn = [](double, Spectrum& s) { s.sinAmp[1] = 1.0; };
+        return build(def);
+    }
+    // Each cycle is resampled to 2^n points and turned into harmonics; positions between the
+    // file's cycles take the nearest one (build() then morphs between the kFrames we keep).
+    std::vector<Spectrum> spectra(static_cast<size_t>(kFrames));
+    constexpr size_t n = 4096;
+    std::vector<cplx> buf(n);
+    for (int f = 0; f < kFrames; ++f) {
+        const int src = kFrames == 1 ? 0 : static_cast<int>(std::lround(static_cast<double>(f) * (cycleCount - 1) / (kFrames - 1)));
+        const float* c = cycles + static_cast<size_t>(src) * static_cast<size_t>(cycleSize);
+        for (size_t i = 0; i < n; ++i) {
+            const double x = static_cast<double>(i) * cycleSize / n;
+            const int i0 = static_cast<int>(x);
+            const int i1 = (i0 + 1) % cycleSize;
+            const double t = x - i0;
+            buf[i] = cplx(c[i0] + (c[i1] - c[i0]) * t, 0.0);
+        }
+        fft(buf, -1);
+        Spectrum& s = spectra[static_cast<size_t>(f)];
+        const int maxH = std::min(kMaxHarmonics, cycleSize / 2 - 1);
+        for (int h = 1; h <= maxH; ++h) {  // h = 0 (DC) dropped
+            s.cosAmp[h] = 2.0 * buf[static_cast<size_t>(h)].real() / n;
+            s.sinAmp[h] = -2.0 * buf[static_cast<size_t>(h)].imag() / n;
+        }
+    }
+    def.fn = [&spectra](double t, Spectrum& s) {
+        s = spectra[static_cast<size_t>(std::lround(t * (kFrames - 1)))];
+    };
+    Wavetable wt = build(def);
+    // A silent file would leave every level at zero; that is fine (the oscillator is just quiet).
+    return wt;
+}
+
 namespace {
 std::atomic<bool> gReady{false};
 }
@@ -293,8 +330,9 @@ const Wavetable& Bank::table(int index) const {
     return tables_[static_cast<size_t>(std::clamp(index, 0, count() - 1))];
 }
 
-void Bank::shape(int index, float position, float* out, int n) const {
-    const Wavetable& wt = table(index);
+void Bank::shape(int index, float position, float* out, int n) const { shapeOf(table(index), position, out, n); }
+
+void shapeOf(const Wavetable& wt, float position, float* out, int n) {
     const float fp = std::clamp(position, 0.0f, 1.0f) * (kFrames - 1);
     const int fa = std::min(static_cast<int>(fp), kFrames - 1);
     const int fb = std::min(fa + 1, kFrames - 1);

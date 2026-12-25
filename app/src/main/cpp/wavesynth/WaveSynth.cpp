@@ -13,7 +13,7 @@ constexpr float kTwoPi = 2.0f * kPi;
 
 const ParamInfo kParams[kParamCount] = {
     {"a_on", 0, 1, 1, true},
-    {"a_table", 0, 12, 0, true},
+    {"a_table", 0, kUserTable, 0, true},
     {"a_pos", 0, 1, 0, false},
     {"a_oct", -3, 3, 0, true},
     {"a_semi", -12, 12, 0, true},
@@ -23,7 +23,7 @@ const ParamInfo kParams[kParamCount] = {
     {"a_detune", 0, 1, 0.25f, false},
     {"a_spread", 0, 1, 0.6f, false},
     {"b_on", 0, 1, 0, true},
-    {"b_table", 0, 12, 0, true},
+    {"b_table", 0, kUserTable, 0, true},
     {"b_pos", 0, 1, 0, false},
     {"b_oct", -3, 3, 0, true},
     {"b_semi", -12, 12, 0, true},
@@ -133,8 +133,9 @@ float Envelope::next(float attack, float decayCoef, float sustain, float release
 
 // ------------------------------------------------------------------------------------------
 
-void Instrument::prepare(const Patch& patch, float sampleRate, float bpm) {
+void Instrument::prepare(const Patch& patch, float sampleRate, float bpm, const Wavetable* userTable) {
     c_.sampleRate = sampleRate > 0 ? sampleRate : 48000.0f;
+    c_.userTable = userTable;
     c_.bpm = bpm > 1 ? bpm : 120.0f;
     auto& p = c_.p;
     for (int i = 0; i < kParamCount; ++i) {
@@ -153,7 +154,8 @@ void Instrument::prepare(const Patch& patch, float sampleRate, float bpm) {
         const int base = o == 0 ? kAOn : kBOn;
         auto& osc = c_.osc[static_cast<size_t>(o)];
         osc.on = p[base + (kAOn - kAOn)] > 0.5f && p[base + (kALevel - kAOn)] > 0.0f;
-        osc.table = std::clamp(static_cast<int>(p[base + (kATable - kAOn)]), 0, tables - 1);
+        const int table = static_cast<int>(p[base + (kATable - kAOn)]);
+        osc.table = table == kUserTable && userTable != nullptr ? kUserTable : std::clamp(table, 0, tables - 1);
         osc.pitchOffset = p[base + (kAOct - kAOn)] * 12.0f + p[base + (kASemi - kAOn)] + p[base + (kAFine - kAOn)] / 100.0f;
         osc.level = p[base + (kALevel - kAOn)];
         osc.unison = std::clamp(static_cast<int>(p[base + (kAUnison - kAOn)]), 1, kMaxUnison);
@@ -378,7 +380,7 @@ void Instrument::tick(float& outL, float& outR) {
         for (int o = 0; o < 2; ++o) {
             const auto& osc = c_.osc[static_cast<size_t>(o)];
             if (!osc.on) continue;
-            const Wavetable& wt = bank.table(osc.table);
+            const Wavetable& wt = osc.table == kUserTable ? *c_.userTable : bank.table(osc.table);
             const int size = wt.levels[static_cast<size_t>(v.level[o])].size;
             const float* fa = wt.frame(v.frameA[o], v.level[o]);
             const float* fb = wt.frame(v.frameB[o], v.level[o]);

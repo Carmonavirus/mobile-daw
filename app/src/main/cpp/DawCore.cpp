@@ -590,6 +590,11 @@ void Core::setSynthParam(int channel, int param, float value) {
     synthParams_[static_cast<size_t>(channel)][static_cast<size_t>(param)].store(value);
 }
 
+void Core::setSynthTable(int channel, const wavesynth::Wavetable* table) {
+    if (channel < 0 || channel >= kMaxChannels) return;
+    synthTables_[static_cast<size_t>(channel)].store(table, std::memory_order_release);
+}
+
 void Core::readLevels(float* out, int count) const {
     for (int i = 0; i < count && i < kMaxChannels; ++i) out[i] = levels_[i].load();
 }
@@ -907,7 +912,8 @@ void Core::renderBlock(float* out, int frames, bool withClick) {
             wavesynth::Patch patch;
             for (int i = 0; i < wavesynth::kParamCount; ++i)
                 patch.v[static_cast<size_t>(i)] = synthParams_[static_cast<size_t>(c)][static_cast<size_t>(i)].load(std::memory_order_relaxed);
-            synth.prepare(patch, static_cast<float>(sampleRate_), bpm_.load());
+            synth.prepare(patch, static_cast<float>(sampleRate_), bpm_.load(),
+                          synthTables_[static_cast<size_t>(c)].load(std::memory_order_acquire));
         } else if (synth.anyActive()) {
             synth.silence();  // the channel switched to another instrument
         }
