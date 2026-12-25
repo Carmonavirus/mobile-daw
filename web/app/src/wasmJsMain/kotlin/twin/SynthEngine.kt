@@ -13,6 +13,13 @@ object SynthEngine {
         Engine.call(Engine.PAGE, "se_tableShape", table, position, Engine.out(out.size))
         Engine.lastOut(out)
     }
+    // Imported wavetables (Import pack) are Android-only for now: the web engine plays the
+    // first built-in table instead.
+    const val USER_TABLE = 99
+    fun hasUserTable(key: String): Boolean = false
+    fun loadUserTable(key: String, samples: FloatArray, cycleSize: Int) {}
+    fun setChannelTable(channel: Int, key: String?) {}
+    fun userTableShape(key: String, position: Float, out: FloatArray) { out.fill(0f) }
     fun setParam(channel: Int, param: Int, value: Float) { Engine.call(Engine.BOTH, "se_setParam", channel, param, value) }
     fun setParams(channel: Int, values: FloatArray) { Engine.call(Engine.BOTH, "se_setParams", channel, values) }
     fun noteHold(channel: Int, pitch: Int, velocity: Int, on: Boolean) { Engine.call(Engine.LIVE, "se_noteHold", channel, pitch, velocity, on) }

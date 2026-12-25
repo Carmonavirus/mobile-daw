@@ -276,6 +276,64 @@ fun ProjectsDialog(vm: DawViewModel, onDismiss: () -> Unit) {
  * "Share project" and "Import project" progress and results: packing a project with its sounds
  * into one .zip to send to a friend, and opening one a friend sent.
  */
+/** What Import pack added and what it had to leave out. */
+@Composable
+fun PackReportDialog(vm: DawViewModel) {
+    vm.packError?.let { error ->
+        DawDialog(vm::closePackReport, "Couldn't import the pack") {
+            Text(error, fontSize = 14.sp, color = DawColors.InkSoft)
+            Spacer(Modifier.height(16.dp))
+            TextAction("OK", strong = true) { vm.closePackReport() }
+        }
+        return
+    }
+    val r = vm.packReport ?: return
+    fun plural(n: Int, one: String, many: String = one + "s") = "$n ${if (n == 1) one else many}"
+    DawDialog(vm::closePackReport, if (r.added > 0) "Pack imported" else "Nothing we can play") {
+        LazyColumn(Modifier.heightIn(max = 460.dp)) {
+            item {
+                val lines = buildList {
+                    if (r.kit != null) add("${plural(r.kitSounds, "sound")} in the drum kit \"${r.kit}\" (sound picker → Kits).")
+                    if (r.instruments.isNotEmpty()) {
+                        val names = r.instruments.take(6).joinToString(", ") { it.name } + if (r.instruments.size > 6) "…" else ""
+                        add("${plural(r.instruments.size, "playable instrument")}: $names (sound picker → SFZ). They play across the whole keyboard.")
+                    }
+                    if (r.soundFonts.isNotEmpty()) add("${plural(r.soundFonts.size, "SoundFont")} (sound picker → SoundFont instruments).")
+                    if (r.wavetables.isNotEmpty()) add("${plural(r.wavetables.size, "wavetable")} for the wavetable synth: open a synth channel, tap the table name, then Imported wavetables.")
+                }
+                if (lines.isEmpty()) {
+                    Text(
+                        "\"${r.pack}\" has no audio files we can use. Packs that hold only presets need the plugin they were made for.",
+                        fontSize = 14.sp,
+                        color = DawColors.InkSoft,
+                    )
+                }
+                lines.forEach {
+                    Text("• $it", fontSize = 14.sp, color = DawColors.Ink, modifier = Modifier.padding(bottom = 6.dp))
+                }
+                if (r.skipped.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text("Skipped", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = DawColors.Muted)
+                    Spacer(Modifier.height(4.dp))
+                }
+            }
+            items(r.skipped) { s ->
+                Column(Modifier.padding(bottom = 6.dp)) {
+                    Text("${s.files.size} × ${s.reason}", fontSize = 13.sp, color = DawColors.InkSoft)
+                    Text(
+                        s.files.take(3).joinToString(", ") { it.substringAfterLast('/') } + if (s.files.size > 3) ", …" else "",
+                        fontSize = 12.sp,
+                        color = DawColors.Muted,
+                        maxLines = 2,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        TextAction("OK", strong = true) { vm.closePackReport() }
+    }
+}
+
 @Composable
 fun ProjectShareDialog(vm: DawViewModel) {
     val state = vm.projectShare ?: return

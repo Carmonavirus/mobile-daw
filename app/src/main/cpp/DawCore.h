@@ -223,6 +223,9 @@ public:
     void previewHold(int channel, int pitch, float velocity, bool on);
     // Sets one wavetable-synth parameter (see wavesynth::Param) for a channel.
     void setSynthParam(int channel, int param, float value);
+    // Sets the wavetable an oscillator on table wavesynth::kUserTable plays for a channel.
+    // The table must stay alive for as long as the engine may use it (null clears it).
+    void setSynthTable(int channel, const wavesynth::Wavetable* table);
     // Replaces the sample a channel plays (slot 0..kMaxChannels-1) or the audition sample
     // (kAuditionSlot). Pass empty frames to clear it.
     // Samples whose rate differs from the output rate are converted once here with a high-quality
@@ -306,6 +309,8 @@ private:
     // Wavetable synths, one per channel, and their parameters (written by the UI thread).
     std::array<wavesynth::Instrument, kMaxChannels> synths_{};
     std::array<std::array<std::atomic<float>, wavesynth::kParamCount>, kMaxChannels> synthParams_;
+    // Each channel's imported wavetable (owned by the caller, must outlive its use; null = none).
+    std::array<std::atomic<const wavesynth::Wavetable*>, kMaxChannels> synthTables_{};
 
     // Preview notes: single-producer single-consumer ring.
     struct Preview { int channel; int pitch; float velocity; int hold; };  // hold: 0 tap, 1 press, -1 release

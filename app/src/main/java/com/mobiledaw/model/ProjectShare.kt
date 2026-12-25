@@ -153,7 +153,9 @@ class ProjectShare(private val filesDir: File, private val store: ProjectStore) 
         }
         val project = shared.copy(
             name = store.uniqueName(shared.name.trim().ifEmpty { "Shared project" }),
-            channels = shared.channels.map { it.copy(sample = remap(it.sample), source = remapSource(it.source)) },
+            channels = shared.channels.map {
+                it.copy(sample = remap(it.sample), source = remapSource(it.source), synth = it.synth?.let { s -> s.copy(wavetable = remap(s.wavetable)) })
+            },
             audioClips = shared.audioClips.map { it.copy(path = remap(it.path) ?: it.path) },
         )
         store.save(project)
@@ -237,6 +239,7 @@ class ProjectShare(private val filesDir: File, private val store: ProjectStore) 
             for (p in projects) {
                 for (c in p.channels) {
                     c.sample?.let { paths += it }
+                    c.synth?.wavetable?.let { paths += it }
                     val source = c.source ?: continue
                     when {
                         source.startsWith(SoundFontLibrary.SOURCE_FILE) -> paths += source.removePrefix(SoundFontLibrary.SOURCE_FILE)

@@ -153,6 +153,57 @@ int main(int argc, char** argv) {
         for (float s : shape) if (!std::isfinite(s) || std::fabs(s) > 1.01f) { std::printf("FAIL: table %d shape\n", t); ok = false; break; }
     }
 
+    // Imported wavetable: a Serum-style file (2048-sample cycles) morphing sine -> saw, with DC
+    // offset. The built table must stay bounded, lose the DC, and play at the right pitch.
+    {
+        const int cycle = 2048, count = 16;
+        std::vector<float> cycles(static_cast<size_t>(cycle) * count);
+        for (int c = 0; c < count; ++c) {
+            const double m = static_cast<double>(c) / (count - 1);
+            for (int i = 0; i < cycle; ++i) {
+                const double ph = static_cast<double>(i) / cycle;
+                cycles[static_cast<size_t>(c) * cycle + i] =
+                    static_cast<float>(0.3 + (1 - m) * std::sin(2 * M_PI * ph) + m * (1.0 - 2.0 * ph));
+            }
+        }
+        const Wavetable user = buildWavetable(cycles.data(), cycle, count);
+        double dc = 0;
+        for (int i = 0; i < 2048; ++i) dc += user.frame(0, 0)[i];
+        dc /= 2048;
+        float shapeUser[128];
+        shapeOf(user, 1.0f, shapeUser, 128);
+        bool bounded = true;
+        for (float s : shapeUser) if (!std::isfinite(s) || std::fabs(s) > 1.01f) bounded = false;
+        Patch up;
+        up.v[kATable] = kUserTable;
+        up.v[kAmpS] = 1;
+        up.v[kFltOn] = 0;
+        Instrument ui;
+        ui.prepare(up, static_cast<float>(sr), 120.0f, &user);
+        ui.noteOn(69, 1.0f, 0);  // A4 = 440 Hz
+        int crossings = 0;
+        float prev = 0;
+        double upeak = 0;
+        for (int i = 0; i < sr; ++i) {
+            if (i % 256 == 0) ui.prepare(up, static_cast<float>(sr), 120.0f, &user);
+            float l = 0, r = 0;
+            ui.tick(l, r);
+            if (i > sr / 10 && prev <= 0 && l > 0) ++crossings;
+            prev = l;
+            upeak = std::fmax(upeak, std::fabs(l));
+        }
+        const double hz = crossings / 0.9;
+        // Without a table, kUserTable falls back to a built-in one instead of crashing.
+        Instrument fallback;
+        fallback.prepare(up, static_cast<float>(sr), 120.0f, nullptr);
+        fallback.noteOn(60, 1.0f, 0);
+        float fl = 0, fr = 0;
+        for (int i = 0; i < 4096; ++i) fallback.tick(fl, fr);
+        const bool bad = !bounded || std::fabs(dc) > 1e-3 || std::fabs(hz - 440.0) > 6.0 || upeak < 0.05 || !std::isfinite(fl);
+        std::printf("imported wavetable: dc %.5f, pitch %.1f Hz, peak %.2f%s\n", dc, hz, upeak, bad ? "  <-- FAIL" : "");
+        ok = ok && !bad;
+    }
+
     // Heavy patch: 8 voices x 2 oscillators x 7 unison, 24-dB filter.
     Patch heavy;
     heavy.v[kAUnison] = 7; heavy.v[kBOn] = 1; heavy.v[kBUnison] = 7; heavy.v[kFltType] = 1; heavy.v[kAmpS] = 1;

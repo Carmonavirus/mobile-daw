@@ -26,6 +26,13 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.59", "2026-12-25T13:30:00Z",
+            listOf(
+                "Import pack. Settings → Sounds → Drum kits → Import pack takes any sample pack .zip (or folder), even ones made for Serum, Kontakt or other plugins, and sorts it out: one-shots and loops become a drum kit; samples named after notes (\"Rhodes C3\", \"Piano_F#2_v2\") become a playable instrument spread across the keyboard, with velocity layers; .sfz instruments and .sf2 SoundFonts are added; Serum and Vital wavetables (.wav) go to the wavetable synth. Anything that needs the original plugin (Serum/Vital presets, Kontakt .nki and its locked .ncw samples, Analog Lab presets) is skipped, and a summary lists what was added and what was skipped. Sharing a .zip to the app that isn't a project does the same.",
+                "Wavetable synth: imported wavetables. Tap an oscillator's table name → Imported wavetables to play one; the position knob moves through its frames.",
+            ),
+        ),
+        Release(
             "0.12.58", "2026-12-25T12:50:00Z",
             listOf(
                 "Same size on every phone. The app now ignores the phone's own Display size and Font size settings and lays itself out the same way on every phone, so buttons take the same share of the screen everywhere and nothing gets pushed off. Tablets and computers keep their own size. In Projects, Export project, Import project and Transfer by QR share one row, and the OPEN label sits on its own line above your projects.",

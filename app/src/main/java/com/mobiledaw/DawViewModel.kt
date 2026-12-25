@@ -59,6 +59,8 @@ enum class PaneSide { LEFT, RIGHT }
 enum class TakeState { IDLE, COUNTING, RECORDING }
 
 class DawViewModel(app: Application) : AndroidViewModel(app) {
+    /** The application, for code below that runs after construction (files, content resolver). */
+    private val ctx: Application = app
     private val store = ProjectStore(app)
     val kits = KitLibrary(app)
     private val templateStore = com.mobiledaw.model.TemplateStore(app)
@@ -74,6 +76,13 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
     // The patch each engine slot last received, so unchanged sounds aren't resent.
     // Declared before init{} because syncEngine()/syncSynth() (run from init) reads it.
     private val sentPatches = arrayOfNulls<com.mobiledaw.model.SynthPatch>(NativeEngine.MAX_CHANNELS)
+    /** Imported wavetables sent to each engine slot (paths), like [sentPatches]. */
+    private val sentTables = arrayOfNulls<String>(NativeEngine.MAX_CHANNELS)
+
+    /** Bumped when an imported wavetable finished loading, so the editor redraws it. */
+    var wavetablesLoaded by mutableIntStateOf(0)
+        private set
+
     /** What each engine slot was last sent with setMacroPatch, so syncs don't resend it. */
     private val sentPlaits = arrayOfNulls<com.mobiledaw.model.PlaitsPatch>(NativeEngine.MAX_CHANNELS)
     /** The Macro channel whose Plaits synth screen is open, or null. */
@@ -1317,6 +1326,38 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
             com.mobiledaw.audio.SynthEngine.setParams(slot, patch.toArray())
             sentPatches[slot] = patch
         }
+        if (sentTables[slot] != patch.wavetable) {
+            sentTables[slot] = patch.wavetable
+            val path = patch.wavetable
+            if (path == null) com.mobiledaw.audio.SynthEngine.setChannelTable(slot, null)
+            else viewModelScope.launch {
+                val ok = withContext(Dispatchers.IO) { loadWavetable(path) }
+                if (sentTables[slot] == path) com.mobiledaw.audio.SynthEngine.setChannelTable(slot, if (ok) path else null)
+            }
+        }
+    }
+
+    /** Builds an imported wavetable in the engine (slow, off the main thread). True if it's there. */
+    private fun loadWavetable(path: String): Boolean {
+        if (com.mobiledaw.audio.SynthEngine.hasUserTable(path)) return true
+        val file = java.io.File(ctx.filesDir, path)
+        val (samples, cycle) = com.mobiledaw.sound.Wavetables.read(file) ?: return false
+        com.mobiledaw.audio.SynthEngine.loadUserTable(path, samples, cycle)
+        viewModelScope.launch { wavetablesLoaded++ }
+        return com.mobiledaw.audio.SynthEngine.hasUserTable(path)
+    }
+
+    /** Imported wavetables (from Import pack), by pack. */
+    fun importedWavetables(): Map<String, List<String>> = com.mobiledaw.sound.Wavetables.list(ctx.filesDir)
+
+    /** Makes a synth channel play an imported wavetable on Osc A (or [osc]). */
+    fun setSynthWavetable(channelId: Long, path: String, osc: String = "a") {
+        val index = project.channels.indexOfFirst { it.id == channelId }
+        if (index < 0) return
+        val old = project.channels[index].synth ?: com.mobiledaw.model.SynthPatch()
+        val patch = old.with("${osc}_table", com.mobiledaw.audio.SynthEngine.USER_TABLE.toFloat()).copy(wavetable = path)
+        updateChannel(channelId) { it.copy(synth = patch) }
+        if (!playing) auditionSynth(channelId, 60)
     }
 
     // ---------------------------------------------------------------- Plaits (Macro) synth screen
@@ -1377,7 +1418,9 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
             // Channels still named after their instrument or old preset take the preset's name.
             val oldPreset = c.synth?.preset
             val autoNamed = c.name.startsWith(Instrument.WAVETABLE.label) || c.name == oldPreset
-            c.copy(synth = com.mobiledaw.model.SynthPatch.from(preset), name = if (autoNamed) preset.name else c.name)
+            // Keep the channel's imported wavetable unless the preset brings its own.
+            val patch = com.mobiledaw.model.SynthPatch.from(preset).let { if (it.wavetable == null) it.copy(wavetable = c.synth?.wavetable) else it }
+            c.copy(synth = patch, name = if (autoNamed) preset.name else c.name)
         }
         val low = preset.category == "808" || preset.category == "Bass"
         auditionSynth(channelId, if (low) 48 else 60)
@@ -1402,7 +1445,7 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         val channel = project.channels.firstOrNull { it.id == channelId } ?: return
         val clean = name.trim().ifEmpty { return }
         val patch = channel.synth ?: com.mobiledaw.model.SynthPatch()
-        synthPresets.save(com.mobiledaw.model.SynthPreset(clean, category, patch.params))
+        synthPresets.save(com.mobiledaw.model.SynthPreset(clean, category, patch.params, patch.wavetable))
         userSynthPresets = synthPresets.user()
         updateChannel(channelId) { it.copy(synth = patch.copy(preset = clean, category = category, edited = false)) }
     }
@@ -1929,6 +1972,74 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
             kitsVersion++
         }
     }
+
+    /** The result of the last Import pack, shown in a summary until dismissed. */
+    var packReport by mutableStateOf<com.mobiledaw.sound.PackImporter.Report?>(null)
+        private set
+
+    /** Problem message from the last Import pack, if it failed outright. */
+    var packError by mutableStateOf<String?>(null)
+        private set
+
+    /**
+     * Import pack: a .zip (or folder) made for other music software. Drums go to Kits, note-named
+     * samples become playable instruments, SoundFonts/SFZ are added, Serum-style wavetables go to
+     * the wavetable synth, and preset-only files are listed as skipped.
+     */
+    fun importPack(uri: android.net.Uri, isFolder: Boolean) {
+        importing = true
+        importMessage = null
+        packError = null
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                val staging = java.io.File(ctx.cacheDir, "pack-import").apply { deleteRecursively(); mkdirs() }
+                try {
+                    runCatching {
+                        val importer = com.mobiledaw.sound.PackImporter(ctx.filesDir) { com.mobiledaw.sound.AudioFiles.decode(it) }
+                        val name: String
+                        if (isFolder) {
+                            val tree = androidx.documentfile.provider.DocumentFile.fromTreeUri(ctx, uri) ?: error("That folder can't be opened.")
+                            name = tree.name ?: "Pack"
+                            copyTree(tree, staging)
+                        } else {
+                            name = displayName(uri)?.substringBeforeLast('.') ?: "Pack"
+                            ctx.contentResolver.openInputStream(uri)?.use { importer.unzip(it, staging) } ?: error("That file can't be opened.")
+                        }
+                        importer.import(staging, name)
+                    }
+                } finally {
+                    staging.deleteRecursively()
+                }
+            }
+            importing = false
+            result.onSuccess { packReport = it }
+                .onFailure { packError = it.message?.takeIf { m -> m.startsWith("That") } ?: "That pack couldn't be read. Is it a .zip file?" }
+            kitsVersion++
+            sounds.changed()
+        }
+    }
+
+    fun closePackReport() {
+        packReport = null
+        packError = null
+    }
+
+    private fun copyTree(doc: androidx.documentfile.provider.DocumentFile, into: java.io.File) {
+        into.mkdirs()
+        for (child in doc.listFiles()) {
+            val name = child.name?.let { com.mobiledaw.sound.PackImporter.cleanName(it) } ?: continue
+            if (name.startsWith(".") || name.isEmpty()) continue
+            if (child.isDirectory) copyTree(child, java.io.File(into, name))
+            else ctx.contentResolver.openInputStream(child.uri)?.use { input ->
+                java.io.File(into, name).outputStream().use { input.copyTo(it) }
+            }
+        }
+    }
+
+    private fun displayName(uri: android.net.Uri): String? =
+        ctx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        }
 
     fun deleteKit(kit: String) {
         kits.deleteKit(kit)
@@ -4049,10 +4160,9 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
                     result.exceptionOrNull()?.message?.takeIf { it.startsWith("This project") } ?: "That file couldn't be read as a project.",
                 )
                 kitIfNotProject -> {
-                    val kit = withContext(Dispatchers.IO) { runCatching { kits.importZip(uri) }.getOrNull() }
-                    kitsVersion++
-                    projectShare = if (kit != null) ProjectShareState.Done("Drum kit added", "That .zip isn't a project, so its sounds were added as the drum kit \"$kit\".")
-                    else ProjectShareState.Done("Nothing to import", "That .zip has no project and no .wav sounds in it.")
+                    // Not a project: treat it as a sample pack (drums, instruments, wavetables).
+                    projectShare = null
+                    importPack(uri, isFolder = false)
                 }
                 shareIo.lastAudioFiles > 0 -> projectShare = ProjectShareState.Done(
                     "That's an audio export",

@@ -154,7 +154,9 @@ fun KitPicker(
                 Spacer(Modifier.height(6.dp))
                 Text("Add your kits in Settings → Sounds → Drum kits, or pick from the other tabs above.", fontSize = 14.sp, color = DawColors.InkSoft)
                 Spacer(Modifier.height(14.dp))
-                TextAction("Open Drum kits", strong = true, onClick = onOpenSettings)
+                TextAction("Open Drum kits", onClick = onOpenSettings)
+                Spacer(Modifier.height(14.dp))
+                ImportPackActions(vm)
             }
             return@PreviewScreen
         }
@@ -214,6 +216,35 @@ fun KitPicker(
     }
 }
 
+/**
+ * "Import pack": a sample pack made for any music software (.zip or folder). Drums, playable
+ * instruments, SoundFonts/SFZ and Serum-style wavetables are sorted out; a summary follows.
+ */
+@Composable
+fun ImportPackActions(vm: DawViewModel) {
+    val zipPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) vm.importPack(uri, isFolder = false)
+    }
+    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) vm.importPack(uri, isFolder = true)
+    }
+    Text(
+        "Import pack: any sample pack (.zip), even ones made for Serum, Kontakt or other plugins. " +
+            "Drums go to Kits, note-named samples become playable instruments, wavetables go to the synth. " +
+            "Presets that need the original plugin are skipped and listed.",
+        fontSize = 13.sp,
+        color = DawColors.InkSoft,
+    )
+    Spacer(Modifier.height(8.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        TextAction("Import pack", strong = true) {
+            zipPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
+        }
+        TextAction("Pack folder") { folderPicker.launch(null) }
+        if (vm.importing) CircularProgressIndicator(Modifier.size(20.dp), color = DawColors.Ink, strokeWidth = 2.dp)
+    }
+}
+
 /** Settings → Drum kits: import new kits and remove old ones. Imports always add a new kit. */
 @Composable
 fun DrumKitsSection(vm: DawViewModel) {
@@ -233,6 +264,10 @@ fun DrumKitsSection(vm: DawViewModel) {
         color = DawColors.InkSoft,
     )
     Spacer(Modifier.height(12.dp))
+    ImportPackActions(vm)
+    Spacer(Modifier.height(10.dp))
+    Text("Only drum sounds:", fontSize = 12.sp, color = DawColors.Muted)
+    Spacer(Modifier.height(4.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         TextAction("Import .zip", strong = true) {
             zipPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
