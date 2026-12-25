@@ -4723,6 +4723,7 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
             EffectType.REVERB -> Effect(id, type, reverb = com.mobiledaw.model.ReverbSettings())
             EffectType.TAPE -> Effect(id, type, tape = com.mobiledaw.model.TapeSettings())
             EffectType.CONSOLE -> Effect(id, type, console = com.mobiledaw.model.ConsoleSettings())
+            EffectType.COMP -> Effect(id, type, comp = com.mobiledaw.model.CompSettings())
         }
         updateMixerTrack(trackId) { it.copy(effects = it.effects + fx) }
         openEffect = trackId to id
@@ -4776,6 +4777,16 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
             out.fill(0f)
             out[0] = -1f
             out[2] = -1f
+        }
+    }
+
+    /** Live Compressor meter: out[0] = gain reduction dB, out[1] = input level dBFS. */
+    fun readComp(trackId: Long, effectId: Long, out: FloatArray) {
+        val i = fxIndex(trackId)
+        val slot = project.mixerTrack(trackId)?.effects?.indexOfFirst { it.id == effectId } ?: -1
+        if (i >= 0 && slot in 0 until NativeEngine.MAX_SLOTS) NativeEngine.readComp(i, slot, out) else {
+            out.fill(0f)
+            if (out.size > 1) out[1] = -120f
         }
     }
 

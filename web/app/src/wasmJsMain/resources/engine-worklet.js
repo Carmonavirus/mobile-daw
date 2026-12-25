@@ -12,7 +12,7 @@ class DawProcessor extends AudioWorkletProcessor {
     this.e = null;
     this.queue = [];
     this.count = 0;
-    this.want = { scope: 0, signal: null, pitch: null, key: null };
+    this.want = { scope: 0, signal: null, pitch: null, key: null, comp: null };
     this.port.onmessage = (ev) => (this.e ? this.handle(ev.data) : this.queue.push(ev.data));
     this.init(options.processorOptions.wasm).catch((err) => this.port.postMessage({ t: 'error', message: String(err) }));
   }
@@ -110,6 +110,10 @@ class DawProcessor extends AudioWorkletProcessor {
       if (w.key) {
         e.ne_readKey(w.key.index, w.key.slot, this.scratch, 18);
         s.key = { index: w.key.index, slot: w.key.slot, data: this.floats(this.scratch, 18) };
+      }
+      if (w.comp) {
+        e.ne_readComp(w.comp.index, w.comp.slot, this.scratch, 2);
+        s.comp = { index: w.comp.index, slot: w.comp.slot, data: this.floats(this.scratch, 2) };
       }
       this.port.postMessage(s);
     }

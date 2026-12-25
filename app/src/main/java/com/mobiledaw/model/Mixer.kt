@@ -30,6 +30,7 @@ enum class EffectType(val id: Int, val label: String, val blurb: String) {
     REVERB(6, "Reverb", "Put the sound in a room, plate or hall"),
     TAPE(7, "Tape", "Warm tape saturation, head bump and flutter (Airwindows ToTape6)"),
     CONSOLE(8, "Console", "Analog mixing desk colour and drive (Airwindows Channel9)"),
+    COMP(9, "Compressor", "Evens out the loud and quiet parts, adds punch and glue"),
 }
 
 /** Band shapes. The id must match fx::BandType in app/src/main/cpp/fx/ParametricEq.h. */
@@ -235,6 +236,54 @@ enum class TapePreset(val label: String, val blurb: String, val settings: TapeSe
     STEADY("No flutter", "Saturation and head bump without any pitch movement", TapeSettings(flutter = 0f)),
 }
 
+/** Compressor settings. Matches fx::CompParam in app/src/main/cpp/fx/Compressor.h. */
+@Serializable
+data class CompSettings(
+    /** dB, -60..0: where it starts turning the sound down. */
+    val threshold: Float = -18f,
+    /** 1..20 (x:1): every `ratio` dB over the threshold comes out as 1 dB. */
+    val ratio: Float = 4f,
+    /** ms, 0.1..100: how fast it grabs a peak. */
+    val attack: Float = 10f,
+    /** ms, 10..1000: how fast it lets go. */
+    val release: Float = 100f,
+    /** dB, 0..24: how gently it eases in around the threshold. */
+    val knee: Float = 6f,
+    /** dB, 0..24: level back up after compressing. */
+    val makeup: Float = 0f,
+    /** Adds makeup automatically (half the reduction a full-scale sound gets). */
+    val autoMakeup: Boolean = false,
+    /** 0..1 dry/wet: below 100% is parallel ("New York") compression. */
+    val mix: Float = 1f,
+    /** Hz, sidechain low cut so the bass doesn't pump everything; 0 = off. */
+    val scLowCut: Float = 0f,
+    /** Reacts to the average level (smooth, for vocals and buses) instead of every peak. */
+    val rms: Boolean = false,
+) {
+    fun toParams() = floatArrayOf(
+        threshold, ratio, attack, release, knee, makeup,
+        if (autoMakeup) 1f else 0f, mix, scLowCut, if (rms) 1f else 0f,
+    )
+
+    companion object {
+        const val THRESHOLD_MIN = -60f
+        const val RATIO_MAX = 20f
+        const val SC_MIN = 20f
+        const val SC_MAX = 500f
+    }
+}
+
+/** Starting points for the Compressor, each a full setting. */
+enum class CompPreset(val label: String, val blurb: String, val settings: CompSettings) {
+    ALL_ROUND("All-round", "4:1 from -18 dB: a safe start on anything", CompSettings()),
+    VOCAL("Vocal", "Smooth and upfront: evens out loud and quiet words", CompSettings(threshold = -22f, ratio = 3f, attack = 5f, release = 80f, knee = 6f, makeup = 5f, scLowCut = 100f, rms = true)),
+    PUNCH("Drum punch", "Slow attack lets the hit through, then tightens the tail", CompSettings(threshold = -16f, ratio = 4f, attack = 25f, release = 120f, knee = 3f, makeup = 3f)),
+    SMASH("Drum smash", "Parallel: squashed hard and blended under the dry drums", CompSettings(threshold = -35f, ratio = 10f, attack = 1f, release = 80f, knee = 0f, makeup = 12f, mix = 0.35f)),
+    BASS("808 / bass", "Holds the low end at a steady level", CompSettings(threshold = -18f, ratio = 4f, attack = 10f, release = 150f, knee = 6f, makeup = 3f)),
+    GLUE("Mix glue", "Gentle 2:1 for a bus or the master: sounds more together", CompSettings(threshold = -12f, ratio = 2f, attack = 30f, release = 200f, knee = 6f, makeup = 1.5f, scLowCut = 100f)),
+    PEAKS("Peak catcher", "Only touches the loudest peaks, very fast", CompSettings(threshold = -6f, ratio = 20f, attack = 0.1f, release = 60f, knee = 0f)),
+}
+
 /** Channel9's five desk voicings, named by character. The order matches the C++ table. */
 enum class ConsoleVoice(val label: String, val blurb: String) {
     WARM("Warm", "Thick, rich British-style desk"),
@@ -435,6 +484,7 @@ data class Effect(
     val reverb: ReverbSettings? = null,
     val tape: TapeSettings? = null,
     val console: ConsoleSettings? = null,
+    val comp: CompSettings? = null,
 ) {
     fun params(project: Project): FloatArray = when (type) {
         EffectType.EQ -> (eq ?: EqSettings.flat()).toParams()
@@ -445,6 +495,7 @@ data class Effect(
         EffectType.REVERB -> (reverb ?: ReverbSettings()).toParams()
         EffectType.TAPE -> (tape ?: TapeSettings()).toParams()
         EffectType.CONSOLE -> (console ?: ConsoleSettings()).toParams()
+        EffectType.COMP -> (comp ?: CompSettings()).toParams()
     }
 }
 

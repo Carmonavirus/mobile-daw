@@ -294,6 +294,13 @@ JNIEXPORT void JNICALL Java_com_mobiledaw_audio_NativeEngine_readKey(JNIEnv* env
     env->SetFloatArrayRegion(out, 0, n, tmp);
 }
 
+JNIEXPORT void JNICALL Java_com_mobiledaw_audio_NativeEngine_readComp(JNIEnv* env, jobject, jint index, jint slot, jfloatArray out) {
+    float tmp[daw::fx::kCompOutCount];
+    engine()->core().readComp(index, slot, tmp);
+    const jsize n = std::min<jsize>(env->GetArrayLength(out), daw::fx::kCompOutCount);
+    env->SetFloatArrayRegion(out, 0, n, tmp);
+}
+
 }  // extern "C"
 
 // ---------------------------------------------------------------------------- extra engines

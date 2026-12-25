@@ -397,6 +397,11 @@ private fun summary(fx: Effect, p: Project): String = when (fx.type) {
         val c = fx.console ?: com.mobiledaw.model.ConsoleSettings()
         "${c.voice.label.lowercase()} · drive ${(c.drive * 200).roundToInt()}%"
     }
+    EffectType.COMP -> {
+        val c = fx.comp ?: com.mobiledaw.model.CompSettings()
+        val preset = com.mobiledaw.model.CompPreset.entries.firstOrNull { it.settings == c }?.label?.let { "$it · " } ?: ""
+        "$preset${"%.1f".format(c.ratio)}:1 at ${"%.1f".format(c.threshold)} dB" + if (c.mix < 0.995f) " · mix ${(c.mix * 100).roundToInt()}%" else ""
+    }
     EffectType.KEY -> "listens to: " + (fx.key ?: com.mobiledaw.model.KeySettings()).memory.label.lowercase() + " · tap to see the key"
 }
 

@@ -139,6 +139,8 @@ object NativeEngine {
     external fun readPitch(index: Int, slot: Int, out: FloatArray)
     /** Key Detector readout, 18 floats: see fx::KeyReadout in app/src/main/cpp/fx/KeyDetector.h. */
     external fun readKey(index: Int, slot: Int, out: FloatArray)
+    /** Compressor meter: out[0] = gain reduction dB (>= 0), out[1] = detector level dBFS. */
+    external fun readComp(index: Int, slot: Int, out: FloatArray)
 
     // ---- export (see app/src/main/cpp/export_jni.cpp)
 

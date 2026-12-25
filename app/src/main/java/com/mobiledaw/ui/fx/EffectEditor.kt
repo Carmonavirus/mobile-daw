@@ -91,6 +91,9 @@ fun EffectEditor(vm: DawViewModel, trackId: Long, effectId: Long) {
                     EffectType.CONSOLE -> ConsoleEditor(effect.console ?: com.mobiledaw.model.ConsoleSettings()) { c ->
                         vm.updateEffect(trackId, effectId) { it.copy(console = c) }
                     }
+                    EffectType.COMP -> CompEditor(vm, trackId, effectId, effect.comp ?: com.mobiledaw.model.CompSettings(), effect.bypass) { c ->
+                        vm.updateEffect(trackId, effectId) { it.copy(comp = c) }
+                    }
                     EffectType.KEY -> KeyEditor(vm, trackId, effectId, effect.key ?: com.mobiledaw.model.KeySettings(), effect.bypass) { k ->
                         vm.updateEffect(trackId, effectId) { it.copy(key = k) }
                     }

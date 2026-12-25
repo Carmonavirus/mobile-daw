@@ -218,6 +218,8 @@ public:
     void readPitch(int index, int slot, float* out) const;
     // Key detector readout: fx::kKeyOutCount floats (see fx::KeyReadout).
     void readKey(int index, int slot, float* out) const;
+    // Compressor readout: fx::kCompOutCount floats (gain reduction dB, detector level dBFS).
+    void readComp(int index, int slot, float* out) const;
     void previewNote(int channel, int pitch, float velocity);
     // Press (on = true) and release a held preview note, e.g. from the synth editor's keyboard.
     void previewHold(int channel, int pitch, float velocity, bool on);
