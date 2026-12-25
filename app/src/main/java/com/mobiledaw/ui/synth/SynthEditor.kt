@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -91,6 +92,7 @@ fun SynthEditor(vm: DawViewModel, channelId: Long) {
     var page by remember { mutableStateOf(Page.OSC) }
     var browsing by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
+    var pickingTableFor by remember { mutableStateOf<String?>(null) }
     val allPresets = vm.synthPresets.factory + vm.userSynthPresets
 
     Dialog(onDismissRequest = vm::closeSynth, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -127,7 +129,7 @@ fun SynthEditor(vm: DawViewModel, channelId: Long) {
                     .padding(horizontal = 12.dp),
             ) {
                 when (page) {
-                    Page.OSC -> OscPage(patch, set)
+                    Page.OSC -> OscPage(patch, set, vm.wavetablesLoaded) { osc -> pickingTableFor = osc }
                     Page.FILTER -> FilterPage(patch, set)
                     Page.MOD -> MovementPage(patch, set)
                     Page.VOICE -> VoicePage(patch, set)
@@ -147,6 +149,14 @@ fun SynthEditor(vm: DawViewModel, channelId: Long) {
             current = patch,
             onPick = { vm.loadSynthPreset(channelId, it) },
             onDismiss = { browsing = false },
+        )
+    }
+    pickingTableFor?.let { osc ->
+        ImportedTablesDialog(
+            tables = remember { vm.importedWavetables() },
+            current = patch.wavetable,
+            onPick = { path -> vm.setSynthWavetable(channelId, path, osc); pickingTableFor = null },
+            onDismiss = { pickingTableFor = null },
         )
     }
     if (saving) SaveDialog(patch, onSave = { name, cat -> vm.saveSynthPreset(channelId, name, cat) }, onDismiss = { saving = false })
@@ -211,17 +221,19 @@ private fun RoundButton(label: String, onClick: () -> Unit) {
 // ------------------------------------------------------------------------------- pages
 
 @Composable
-private fun OscPage(patch: SynthPatch, set: (String, Float) -> Unit) {
+private fun OscPage(patch: SynthPatch, set: (String, Float) -> Unit, tablesLoaded: Int, onImported: (String) -> Unit) {
     for (osc in listOf("a", "b")) {
         val on = patch.value("${osc}_on") > 0.5f
         SynthCard(
             title = "Oscillator ${osc.uppercase()}",
             trailing = { Switch(if (on) "On" else "Off", on) { set("${osc}_on", if (it) 1f else 0f) } },
         ) {
-            TablePicker(patch.value("${osc}_table").roundToInt()) { set("${osc}_table", it.toFloat()) }
+            TablePicker(patch.value("${osc}_table").roundToInt(), patch.wavetable, onImported = { onImported(osc) }) { set("${osc}_table", it.toFloat()) }
             Spacer(Modifier.height(8.dp))
             WavetableView(
                 table = patch.value("${osc}_table").roundToInt(),
+                userTable = patch.wavetable,
+                tablesLoaded = tablesLoaded,
                 position = patch.value("${osc}_pos"),
                 enabled = on,
                 onPosition = { set("${osc}_pos", it) },
@@ -375,8 +387,11 @@ private fun VoicePage(patch: SynthPatch, set: (String, Float) -> Unit) {
 // ------------------------------------------------------------------------------- pictures
 
 @Composable
-private fun TablePicker(table: Int, onPick: (Int) -> Unit) {
+private fun TablePicker(table: Int, userTable: String?, onImported: () -> Unit, onPick: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
+    val label = if (table == SynthEngine.USER_TABLE) {
+        if (userTable != null) com.mobiledaw.sound.Wavetables.nameOf(userTable) else SynthParams.tables.firstOrNull() ?: "?"
+    } else SynthParams.tables.getOrElse(table) { "?" }
     Box {
         Row(
             Modifier
@@ -386,7 +401,7 @@ private fun TablePicker(table: Int, onPick: (Int) -> Unit) {
                 .padding(horizontal = 14.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(SynthParams.tables.getOrElse(table) { "?" }, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = DawColors.Ink)
+            Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = DawColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.width(6.dp))
             Text("▾", fontSize = 12.sp, color = DawColors.Muted)
         }
@@ -397,7 +412,58 @@ private fun TablePicker(table: Int, onPick: (Int) -> Unit) {
                     onClick = { open = false; onPick(i) },
                 )
             }
+            // The channel's imported wavetable (from Import pack), then a way to pick another.
+            if (userTable != null) {
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            "Imported: " + com.mobiledaw.sound.Wavetables.nameOf(userTable),
+                            fontWeight = if (table == SynthEngine.USER_TABLE) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                    },
+                    onClick = { open = false; onPick(SynthEngine.USER_TABLE) },
+                )
+            }
+            DropdownMenuItem(
+                text = { Text("Imported wavetables…", color = DawColors.Accent) },
+                onClick = { open = false; onImported() },
+            )
         }
+    }
+}
+
+/** Wavetables that came in with Import pack, by pack. Picking one puts it on the oscillator. */
+@Composable
+private fun ImportedTablesDialog(tables: Map<String, List<String>>, current: String?, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+    com.mobiledaw.ui.DawDialog(onDismiss, "Imported wavetables") {
+        if (tables.isEmpty()) {
+            Text(
+                "None yet. Use Import pack (Settings → Sounds, or the sound picker) on a pack with Serum or " +
+                    "Vital wavetables (.wav files) and they show up here. Presets (.fxp, .SerumPreset, .vital) can't be used.",
+                fontSize = 14.sp,
+                color = DawColors.InkSoft,
+            )
+        } else {
+            androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                tables.forEach { (pack, paths) ->
+                    item(key = "p:$pack") {
+                        Text(pack, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = DawColors.Muted, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
+                    }
+                    items(paths.size, key = { "t:" + paths[it] }) { i ->
+                        val path = paths[i]
+                        Text(
+                            com.mobiledaw.sound.Wavetables.nameOf(path),
+                            fontSize = 15.sp,
+                            fontWeight = if (path == current) FontWeight.SemiBold else FontWeight.Normal,
+                            color = DawColors.Ink,
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { onPick(path) }.padding(vertical = 9.dp, horizontal = 4.dp),
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        TextAction("Close", onClick = onDismiss)
     }
 }
 
@@ -406,13 +472,21 @@ private fun TablePicker(table: Int, onPick: (Int) -> Unit) {
  * Drag sideways across it to move the position.
  */
 @Composable
-private fun WavetableView(table: Int, position: Float, enabled: Boolean, onPosition: (Float) -> Unit) {
+private fun WavetableView(table: Int, userTable: String?, tablesLoaded: Int, position: Float, enabled: Boolean, onPosition: (Float) -> Unit) {
     val points = 96
     val layers = 9
-    val stack = remember(table) {
-        List(layers) { i -> FloatArray(points).also { SynthEngine.tableShape(table, i / (layers - 1f), it) } }
+    // An imported table draws from its file once loaded; without one the engine plays table 0.
+    val shape: (Float, FloatArray) -> Unit = { pos, out ->
+        when {
+            table != SynthEngine.USER_TABLE -> SynthEngine.tableShape(table, pos, out)
+            userTable != null && SynthEngine.hasUserTable(userTable) -> SynthEngine.userTableShape(userTable, pos, out)
+            else -> SynthEngine.tableShape(0, pos, out)
+        }
     }
-    val current = remember(table, position) { FloatArray(points).also { SynthEngine.tableShape(table, position, it) } }
+    val stack = remember(table, userTable, tablesLoaded) {
+        List(layers) { i -> FloatArray(points).also { shape(i / (layers - 1f), it) } }
+    }
+    val current = remember(table, userTable, tablesLoaded, position) { FloatArray(points).also { shape(position, it) } }
     val move by rememberUpdatedState(onPosition)
     val currentPos by rememberUpdatedState(position)
     var dragPos by remember { mutableStateOf(position) }

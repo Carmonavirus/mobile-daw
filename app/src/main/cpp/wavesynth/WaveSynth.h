@@ -83,6 +83,18 @@ public:
 
 /// The built-in tables. Building them takes a moment, so call Bank::get() once off the
 /// audio thread (the engine does this in its constructor).
+/// Table number that means "this channel's imported wavetable" (see Instrument::prepare).
+/// Far above the built-in tables so new built-ins can still be appended.
+constexpr int kUserTable = 99;
+
+/// Builds a wavetable from user audio: `cycleCount` single cycles of `cycleSize` samples each
+/// (e.g. a Serum/Vital-style .wav with 2048-sample frames). Cycles are spread across the
+/// kFrames positions and band-limited like the built-in tables. Slow: never on the audio thread.
+Wavetable buildWavetable(const float* cycles, int cycleSize, int cycleCount);
+
+/// Draws one cycle of `wt` at `position` (0..1) into out[0..n), for display.
+void shapeOf(const Wavetable& wt, float position, float* out, int n);
+
 class Bank {
 public:
     static const Bank& get();
@@ -122,6 +134,7 @@ struct Cooked {
         std::array<float, kMaxUnison> gainR{};
     };
     std::array<Osc, 2> osc{};
+    const Wavetable* userTable = nullptr;  // the channel's imported table, if any
     float lfoHz = 1.0f;
     int lfoShape = 0;
     bool lfoRetrig = true;
@@ -186,8 +199,9 @@ struct Voice {
 
 class Instrument {
 public:
-    /// Recomputes derived values. Call at the start of each audio block.
-    void prepare(const Patch& patch, float sampleRate, float bpm);
+    /// Recomputes derived values. Call at the start of each audio block. `userTable` is what an
+    /// oscillator set to kUserTable plays (null: it falls back to the first built-in table).
+    void prepare(const Patch& patch, float sampleRate, float bpm, const Wavetable* userTable = nullptr);
 
     /// gateSamples > 0: released automatically after that many samples. <= 0: held until noteOff.
     void noteOn(int note, float velocity, int64_t gateSamples);

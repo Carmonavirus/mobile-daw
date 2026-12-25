@@ -26,6 +26,13 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.58", "2026-12-25T13:30:00Z",
+            listOf(
+                "Import pack. Settings → Sounds → Drum kits → Import pack takes any sample pack .zip (or folder), even ones made for Serum, Kontakt or other plugins, and sorts it out: one-shots and loops become a drum kit; samples named after notes (\"Rhodes C3\", \"Piano_F#2_v2\") become a playable instrument spread across the keyboard, with velocity layers; .sfz instruments and .sf2 SoundFonts are added; Serum and Vital wavetables (.wav) go to the wavetable synth. Anything that needs the original plugin (Serum/Vital presets, Kontakt .nki and its locked .ncw samples, Analog Lab presets) is skipped, and a summary lists what was added and what was skipped. Sharing a .zip to the app that isn't a project does the same.",
+                "Wavetable synth: imported wavetables. Tap an oscillator's table name → Imported wavetables to play one; the position knob moves through its frames.",
+            ),
+        ),
+        Release(
             "0.12.57", "2026-12-24T23:10:00Z",
             listOf(
                 "Fits every phone. On smaller phones, or phones set to a bigger Display size or Font size, buttons were pushed off the screen; an audio clip's Delete button could vanish. The app now scales itself to fit the screen so it looks like it does on a normal-size phone, and rows of buttons in windows (Mute, Clone, Delete and others) move onto a second line instead of disappearing.",

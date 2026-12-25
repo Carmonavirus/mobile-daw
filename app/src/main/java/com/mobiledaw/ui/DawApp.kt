@@ -183,6 +183,7 @@ fun DawApp(vm: DawViewModel) {
     vm.openEffect?.let { (track, effect) -> com.mobiledaw.ui.fx.EffectEditor(vm, track, effect) }
     if (showProjects) ProjectsDialog(vm) { showProjects = false }
     ProjectShareDialog(vm)
+    PackReportDialog(vm)
     QrTransferDialog(vm)
     SharedAudioDialog(vm)
     LinkImportDialog(vm)
