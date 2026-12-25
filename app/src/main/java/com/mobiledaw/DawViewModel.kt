@@ -59,6 +59,8 @@ enum class PaneSide { LEFT, RIGHT }
 enum class TakeState { IDLE, COUNTING, RECORDING }
 
 class DawViewModel(app: Application) : AndroidViewModel(app) {
+    /** The application, for code below that runs after construction (files, content resolver). */
+    private val ctx: Application = app
     private val store = ProjectStore(app)
     val kits = KitLibrary(app)
     private val templateStore = com.mobiledaw.model.TemplateStore(app)
@@ -1338,7 +1340,7 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
     /** Builds an imported wavetable in the engine (slow, off the main thread). True if it's there. */
     private fun loadWavetable(path: String): Boolean {
         if (com.mobiledaw.audio.SynthEngine.hasUserTable(path)) return true
-        val file = java.io.File(app.filesDir, path)
+        val file = java.io.File(ctx.filesDir, path)
         val (samples, cycle) = com.mobiledaw.sound.Wavetables.read(file) ?: return false
         com.mobiledaw.audio.SynthEngine.loadUserTable(path, samples, cycle)
         viewModelScope.launch { wavetablesLoaded++ }
@@ -1346,7 +1348,7 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Imported wavetables (from Import pack), by pack. */
-    fun importedWavetables(): Map<String, List<String>> = com.mobiledaw.sound.Wavetables.list(app.filesDir)
+    fun importedWavetables(): Map<String, List<String>> = com.mobiledaw.sound.Wavetables.list(ctx.filesDir)
 
     /** Makes a synth channel play an imported wavetable on Osc A (or [osc]). */
     fun setSynthWavetable(channelId: Long, path: String, osc: String = "a") {
@@ -1990,18 +1992,18 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         packError = null
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
-                val staging = java.io.File(app.cacheDir, "pack-import").apply { deleteRecursively(); mkdirs() }
+                val staging = java.io.File(ctx.cacheDir, "pack-import").apply { deleteRecursively(); mkdirs() }
                 try {
                     runCatching {
-                        val importer = com.mobiledaw.sound.PackImporter(app.filesDir) { com.mobiledaw.sound.AudioFiles.decode(it) }
+                        val importer = com.mobiledaw.sound.PackImporter(ctx.filesDir) { com.mobiledaw.sound.AudioFiles.decode(it) }
                         val name: String
                         if (isFolder) {
-                            val tree = androidx.documentfile.provider.DocumentFile.fromTreeUri(app, uri) ?: error("That folder can't be opened.")
+                            val tree = androidx.documentfile.provider.DocumentFile.fromTreeUri(ctx, uri) ?: error("That folder can't be opened.")
                             name = tree.name ?: "Pack"
                             copyTree(tree, staging)
                         } else {
                             name = displayName(uri)?.substringBeforeLast('.') ?: "Pack"
-                            app.contentResolver.openInputStream(uri)?.use { importer.unzip(it, staging) } ?: error("That file can't be opened.")
+                            ctx.contentResolver.openInputStream(uri)?.use { importer.unzip(it, staging) } ?: error("That file can't be opened.")
                         }
                         importer.import(staging, name)
                     }
@@ -2028,14 +2030,14 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
             val name = child.name?.let { com.mobiledaw.sound.PackImporter.cleanName(it) } ?: continue
             if (name.startsWith(".") || name.isEmpty()) continue
             if (child.isDirectory) copyTree(child, java.io.File(into, name))
-            else app.contentResolver.openInputStream(child.uri)?.use { input ->
+            else ctx.contentResolver.openInputStream(child.uri)?.use { input ->
                 java.io.File(into, name).outputStream().use { input.copyTo(it) }
             }
         }
     }
 
     private fun displayName(uri: android.net.Uri): String? =
-        app.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+        ctx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
             if (c.moveToFirst()) c.getString(0) else null
         }
 
