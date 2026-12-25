@@ -8,6 +8,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 
@@ -30,12 +31,14 @@ fun FitToScreen(content: @Composable () -> Unit) {
         } else {
             1f
         }
+        // The window's size in the app's own dp, for layout decisions (see WindowSize.kt).
+        val screen = DpSize(maxWidth / scale, maxHeight / scale)
         if (scale == 1f && base.fontScale == 1f) {
-            content()
+            CompositionLocalProvider(LocalAppScreen provides screen) { content() }
         } else {
             CompositionLocalProvider(
                 LocalDensity provides Density(base.density * scale, 1f),
-                LocalFitScale provides scale,
+                LocalAppScreen provides screen,
             ) { content() }
         }
     }
@@ -52,7 +55,8 @@ const val MIN_SCALE = 0.6f
 const val MAX_SCALE = 1.4f
 
 /**
- * How much [FitToScreen] scaled the app (1 = not at all). Sizes read from the system in dp
- * (like the screen width) are divided by it to match the app's own dp.
+ * The app window's size in the app's own dp (after any scaling). On Android the activity already
+ * scales the density, so the system's screenWidthDp no longer matches the app's dp; use this.
+ * Unset (zero) outside [FitToScreen].
  */
-val LocalFitScale = staticCompositionLocalOf { 1f }
+val LocalAppScreen = staticCompositionLocalOf { DpSize.Zero }

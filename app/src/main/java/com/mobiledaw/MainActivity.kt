@@ -1,5 +1,6 @@
 package com.mobiledaw
 
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
@@ -21,6 +22,29 @@ class MainActivity : ComponentActivity() {
 
     /** True when this activity replaces one that went away for a config change (onStop skipped onPause). */
     private var resumedFromConfigChange = false
+
+    /**
+     * Same UI size on every phone. The phone's own Display size and Font size settings are
+     * replaced here, before anything is drawn: a phone is laid out as if its short side were
+     * [com.mobiledaw.ui.theme.PHONE_WIDTH] wide, with normal text size. Doing it on the activity
+     * (not only inside Compose) also covers dialogs and popups, which get their own window and
+     * read the density from the activity again. Tablets keep their density; text size is normal.
+     */
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(newBase)
+        val res = newBase.resources
+        val dm = res.displayMetrics
+        val override = Configuration()
+        override.fontScale = 1f
+        val shortPx = minOf(dm.widthPixels, dm.heightPixels)
+        if (res.configuration.smallestScreenWidthDp in 1 until TABLET_MIN_DP && shortPx > 0) {
+            val phoneDp = com.mobiledaw.ui.theme.PHONE_WIDTH.value
+            val dpi = (shortPx * 160f / phoneDp).toInt()
+            val native = res.configuration.densityDpi
+            override.densityDpi = dpi.coerceIn((native * 0.6f).toInt(), (native * 1.4f).toInt())
+        }
+        applyOverrideConfiguration(override)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
