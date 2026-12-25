@@ -43,6 +43,7 @@ add_library(mobiledaw SHARED
         fx/Delay.cpp
         fx/Reverb.cpp
         fx/AirTape.cpp
+        fx/Compressor.cpp
         fx/AirConsole.cpp
         wavesynth/WaveSynth.cpp
         wavesynth/Wavetables.cpp

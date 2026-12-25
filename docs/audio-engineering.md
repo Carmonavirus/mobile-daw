@@ -68,6 +68,7 @@ Existing effects, as references:
 | Delay | `Delay.*` | Crossfaded read heads for time changes, filters + ADAA saturation inside a feedback loop, ducking |
 | Reverb | `Reverb.*` | FDN with Hadamard mixing, per-sample ramped line lengths, frequency-dependent decay |
 | Tape (Airwindows ToTape6) | `AirTape.*` | Porting a third-party algorithm: keep its per-sample maths, wrap it in our contract (glides, oversampling, flushes, fixed seeds), drop output dither |
+| Compressor | `Compressor.*` | Soft-knee gain computer, smooth decoupled detector with a 5 ms peak hold (no gain ripple on steady tones), gliding sidechain low cut, meters out through atomics |
 | Console (Airwindows Channel9) | `AirConsole.*` | 8x oversampling for a hard slew-clamp corner; a stepped choice (desk voicing) that glides its numbers instead of jumping |
 | Shared | `Oversampler.h` | Polyphase Kaiser up/down sampler (any factor) for wrapping per-sample curves |
 | Shared | `Denormal.h` | `flushDenormal()` for recursive state, once per block |
@@ -164,6 +165,10 @@ bell at 250-400 Hz (mud), +2..+4 dB at 3-5 kHz Q ~1 (presence), high shelf +2..+
 Q 0.1-30, output ±24 dB.
 
 ### Compressor
+Built (`Compressor`, PR for 0.12.62). Defaults and ranges below; ratio stops at 20:1 (a real
+limiter is still to come). Lesson from the sound check: a plain decoupled detector with a
+fast attack rippled the gain between the peaks of a 5 kHz tone (-50 dBc sidebands); holding
+each peak 5 ms before the release fixed it (-83 dBc).
 - Detector: peak or RMS (RMS window ~10 ms) on the linked stereo signal, in dB.
 - Gain computer with soft knee: below `T - W/2` no change; above `T + W/2`
   `gr = (x - T) * (1/R - 1)`; inside the knee `gr = (1/R - 1) * (x - T + W/2)^2 / (2W)`.
@@ -322,7 +327,7 @@ Aim for **under 50% of a core in total** for a busy project, so the system never
 The CI number is one desktop core rendering 48 kHz stereo in real time; phones are 3-6x
 slower per core and throttle when hot. Measured today: EQ 0.1-0.2%, Soft Clipper ~1.3%,
 Pitch Correct ~1.8%, Key Detector ~0.1%, Delay ~0.4%, Reverb ~0.9%, Tape ~3.2% (4x),
-Console ~3.5% (8x).
+Console ~3.5% (8x), Compressor ~0.2%.
 
 Cheapening tips: compute coefficients per block or per glide step, not per sample; skip work
 when the input is silent and the tail has finished; use float for audio and double only for

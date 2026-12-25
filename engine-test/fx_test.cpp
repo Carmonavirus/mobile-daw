@@ -12,6 +12,7 @@
 #include "fx/KeyDetector.h"
 #include "fx/Delay.h"
 #include "fx/Reverb.h"
+#include "fx/Compressor.h"
 
 using namespace daw;
 using namespace daw::fx;
@@ -53,6 +54,25 @@ static double eqGain(const float* params, double hz) {
         out += double(l[i]) * l[i];
     }
     return 20 * std::log10(std::sqrt(out / in));
+}
+
+// Compressor: gain (dB, RMS out/in over the last half) of a steady sine at `peakDb` dBFS.
+static double compGain(std::vector<float> p, double peakDb, double hz = 1000) {
+    p.resize(kCompParamCount, 0.0f);
+    Compressor c;
+    c.prepare(kSr);
+    const int n = 48000;
+    const double a = std::pow(10.0, peakDb / 20);
+    std::vector<float> l(n), r(n);
+    for (int i = 0; i < n; ++i) l[i] = r[i] = static_cast<float>(a * std::sin(2 * kPi * hz * i / kSr));
+    for (int i = 0; i < n; i += 256) c.process(&l[i], &r[i], std::min(256, n - i), p.data());
+    double in = 0, out = 0;
+    for (int i = n / 2; i < n; ++i) {
+        const double x = a * std::sin(2 * kPi * hz * i / kSr);
+        in += x * x;
+        out += double(l[i]) * l[i];
+    }
+    return 10 * std::log10(out / in);
 }
 
 // Frequency of a periodic signal from its autocorrelation peak (between 70 and 1500 Hz).
@@ -595,6 +615,82 @@ int main() {
         check(peak > 0.05 && !nan, "channel fx: pitch correct + key detector chain is audible", peak);
         core.readKey(kChannelInsertBase, 1, key.data());
         check(key[kKeyOutHeard] > 0.5f, "channel fx: key detector on a channel hears the sound", key[kKeyOutHeard]);
+    }
+
+    // ---- compressor: {threshold, ratio, attack, release, knee, makeup, auto, mix, sc Hz, rms}
+    {
+        const std::vector<float> hard = {-30, 4, 1, 100, 0, 0, 0, 1, 0, 0};
+        double g = compGain(hard, -6);
+        check(std::fabs(g + 18) < 0.3, "comp: 24 dB over at 4:1 comes out 6 dB over (gain dB)", g);
+        g = compGain(hard, -40);
+        check(std::fabs(g) < 0.01, "comp: below the threshold is untouched (gain dB)", g);
+        std::vector<float> p = hard;
+        p[kCompRatio] = 20;
+        g = compGain(p, -6);
+        check(std::fabs(g + 22.8) < 0.3, "comp: 20:1 is close to limiting (gain dB)", g);
+        p = hard;
+        p[kCompKnee] = 12;
+        g = compGain(p, -30);
+        check(std::fabs(g + 1.125) < 0.15, "comp: 12 dB soft knee at the threshold (gain dB)", g);
+        p = hard;
+        p[kCompMix] = 0.5f;
+        g = compGain(p, -6);
+        check(std::fabs(g + 4.99) < 0.2, "comp: 50% mix blends the dry back in (gain dB)", g);
+        p = hard;
+        p[kCompAuto] = 1;
+        g = compGain(p, -6);
+        check(std::fabs(g + 6.75) < 0.3, "comp: auto makeup adds half the full-scale GR (gain dB)", g);
+        p = hard;
+        p[kCompMakeup] = 6;
+        g = compGain(p, -6);
+        check(std::fabs(g + 12) < 0.3, "comp: +6 dB makeup (gain dB)", g);
+        p = hard;
+        p[kCompDetector] = 1;
+        g = compGain(p, -6);
+        check(std::fabs(g + 15.75) < 0.4, "comp: RMS detector reads a sine 3 dB under its peak (gain dB)", g);
+        p = hard;
+        g = compGain(p, -6, 50);
+        const double lowNoCut = g;
+        p[kCompScHpf] = 300;
+        g = compGain(p, -6, 50);
+        check(lowNoCut < -15 && g > -2, "comp: 300 Hz sidechain low cut stops 50 Hz pumping (gain dB)", g);
+
+        // Ballistics: 10 ms attack, 100 ms release on a -40 -> -6 -> -40 dBFS tone burst.
+        Compressor c;
+        c.prepare(kSr);
+        std::vector<float> q = {-30, 4, 10, 100, 0, 0, 0, 1, 0, 0};
+        std::vector<float> l(480), r(480);
+        float out[kCompOutCount];
+        auto run = [&](double peakDb, int blocks) {
+            const double a = std::pow(10.0, peakDb / 20);
+            static long t = 0;
+            for (int b = 0; b < blocks; ++b) {
+                for (int i = 0; i < 480; ++i, ++t) l[i] = r[i] = float(a * std::sin(2 * kPi * 1000 * t / kSr));
+                c.process(l.data(), r.data(), 480, q.data());
+            }
+            c.read(out);
+        };
+        run(-40, 20);
+        check(out[kCompOutGr] < 0.01f, "comp: no gain reduction while quiet (dB)", out[kCompOutGr]);
+        run(-6, 1);  // 10 ms after the jump: about 63% of the 18 dB
+        check(out[kCompOutGr] > 9.5f && out[kCompOutGr] < 13.5f, "comp: attack reaches ~63% after one attack time (GR dB)", out[kCompOutGr]);
+        check(std::fabs(out[kCompOutIn] + 6) < 0.5f, "comp: input meter reads the level (dBFS)", out[kCompOutIn]);
+        run(-6, 30);
+        check(std::fabs(out[kCompOutGr] - 18) < 0.3f, "comp: settles at the full 18 dB (GR dB)", out[kCompOutGr]);
+        // The readout is the block's maximum, i.e. 90 ms after the drop (5 ms hold, then 85 ms of
+        // release: 18 dB * e^-0.85 = 7.7 dB, plus a little lag from the attack stage).
+        run(-40, 10);
+        check(out[kCompOutGr] > 6.5f && out[kCompOutGr] < 9.0f, "comp: release lets go to ~37% after one release time (GR dB)", out[kCompOutGr]);
+
+        // Core readout: zero unless the slot really holds a running compressor.
+        Core core;
+        core.setSampleRate(48000);
+        float meter[kCompOutCount] = {5, 5};
+        core.readComp(kMasterInsert, 0, meter);
+        check(meter[kCompOutGr] == 0.0f && meter[kCompOutIn] == -120.0f, "comp: readout of an empty slot", meter[kCompOutGr]);
+        core.setInsertEffect(kMasterInsert, 0, kFxComp, false);
+        core.readComp(kMasterInsert, 0, meter);
+        check(meter[kCompOutGr] == 0.0f, "comp: readout of a fresh compressor", meter[kCompOutGr]);
     }
 
     std::printf(failures ? "\n%d check(s) failed\n" : "\nall effect checks passed\n", failures);

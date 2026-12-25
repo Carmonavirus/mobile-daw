@@ -6,6 +6,7 @@
 
 #include "fx/AirConsole.h"
 #include "fx/AirTape.h"
+#include "fx/Compressor.h"
 #include "fx/Delay.h"
 #include "fx/KeyDetector.h"
 #include "fx/Mixer.h"
@@ -248,10 +249,42 @@ Spec consoleSpec() {
     return s;
 }
 
+// Compressor: {threshold dB, ratio, attack ms, release ms, knee dB, makeup dB, auto, mix, sc Hz, rms}.
+Spec compSpec() {
+    Spec s;
+    s.name = "Compressor";
+    s.type = kFxComp;
+    s.make = soundcheck::make<Compressor>();
+    s.typical = {-18, 4, 10, 100, 6, 0, 0, 1, 0, 0};  // our defaults
+    s.extreme = {-60, 20, 0.1f, 10, 0, 24, 1, 1, 500, 1};
+    s.neutral = {-18, 1, 10, 100, 6, 0, 0, 1, 0, 0};  // 1:1, no makeup: gain is exactly 1
+    s.nullDb = -300;
+    s.maxGainDb = 0.5;  // no makeup at the defaults: it can only turn the sound down
+    // Everything that does not click must be a plain gain change: the GR glides through the
+    // attack/release, the curve's controls glide 10 ms, makeup and mix 5 ms.
+    s.jumps = {{kCompThreshold, -6, -30, "threshold jumps -6 -> -30 dB"},
+               {kCompRatio, 1.5f, 20, "ratio jumps 1.5:1 -> 20:1"},
+               {kCompKnee, 0, 24, "knee jumps 0 -> 24 dB"},
+               {kCompAttack, 100, 0.1f, "attack jumps 100 -> 0.1 ms"},
+               {kCompRelease, 1000, 10, "release jumps 1 s -> 10 ms"},
+               {kCompMakeup, 0, 12, "makeup jumps 0 -> +12 dB"},
+               {kCompAuto, 0, 1, "auto makeup turns on"},
+               {kCompMix, 1, 0.3f, "mix jumps 100% -> 30%"},
+               {kCompScHpf, 0, 300, "sidechain low cut jumps off -> 300 Hz"},
+               {kCompDetector, 0, 1, "detector switches peak -> RMS"}};
+    // Hard and fast: 20:1 from -30 dB with 0.1 ms attack and 10 ms release still only moves the
+    // gain at the speed of the envelope, so it must stay clean.
+    s.aliasParams = {-30, 20, 0.1f, 10, 0, 0, 0, 1, 0, 0};
+    s.aliasDb = -60;
+    s.printResponse = false;
+    s.cpuPct = 2.0;  // playbook budget for a compressor
+    return s;
+}
+
 }  // namespace
 
 int main() {
-    const std::vector<Spec> specs = {eqSpec(), clipSpec(), pitchSpec(), keySpec(), delaySpec(), reverbSpec(), tapeSpec(), consoleSpec()};
+    const std::vector<Spec> specs = {eqSpec(), clipSpec(), pitchSpec(), keySpec(), delaySpec(), reverbSpec(), tapeSpec(), consoleSpec(), compSpec()};
     soundcheck::Bench bench;
     std::set<int> covered;
     for (const auto& s : specs) {

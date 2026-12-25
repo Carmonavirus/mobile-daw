@@ -133,6 +133,16 @@ object NativeEngine {
         }
     }
 
+    fun readComp(index: Int, slot: Int, out: FloatArray) {
+        Engine.want("comp", index, slot)
+        if (Engine.status("compIndex").toInt() == index && Engine.status("compSlot").toInt() == slot) {
+            Engine.statusArray("comp", out)
+        } else {
+            out.fill(0f)
+            if (out.size > 1) out[1] = -120f
+        }
+    }
+
     // ---- export: rendered by the page's own copy of the engine, so the sound goes on meanwhile
     fun offlineBegin(): Int = Engine.call(PAGE, "ne_offlineBegin").toInt()
     fun offlineStart(mask: Long) { Engine.call(PAGE, "ne_offlineStart", mask) }

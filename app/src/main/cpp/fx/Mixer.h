@@ -9,6 +9,7 @@
 
 #include "AirConsole.h"
 #include "AirTape.h"
+#include "Compressor.h"
 #include "Delay.h"
 #include "KeyDetector.h"
 #include "ParametricEq.h"
@@ -31,7 +32,7 @@ constexpr int kSpectrumSize = 2048;
 
 // New effect types go before kFxCount. engine-test/soundcheck_test.cpp fails until each one
 // has a sound check spec (see docs/audio-engineering.md).
-enum EffectType : int { kFxNone = 0, kFxEq = 1, kFxPitch = 2, kFxClip = 3, kFxKey = 4, kFxDelay = 5, kFxReverb = 6, kFxTape = 7, kFxConsole = 8,
+enum EffectType : int { kFxNone = 0, kFxEq = 1, kFxPitch = 2, kFxClip = 3, kFxKey = 4, kFxDelay = 5, kFxReverb = 6, kFxTape = 7, kFxConsole = 8, kFxComp = 9,
                          kFxCount };
 
 static_assert(kEqParamCount <= kSlotParams, "EQ parameters must fit a slot");
@@ -42,6 +43,7 @@ static_assert(kDlyParamCount <= kSlotParams, "delay parameters must fit a slot")
 static_assert(kRevParamCount <= kSlotParams, "reverb parameters must fit a slot");
 static_assert(kTapeParamCount <= kSlotParams, "tape parameters must fit a slot");
 static_assert(kConsoleParamCount <= kSlotParams, "console parameters must fit a slot");
+static_assert(kCompParamCount <= kSlotParams, "compressor parameters must fit a slot");
 
 struct EffectSlot {
     std::atomic<int> type{kFxNone};
@@ -53,6 +55,7 @@ struct EffectSlot {
     std::array<float, kSlotParams> snapshot{};
     ParametricEq eq;
     SoftClipper clip;
+    Compressor comp;
     // The big effects are only made when a slot first uses them, so the many channel
     // chains stay small. Made by ensure() on the control thread before the type is stored,
     // and kept until the slot is destroyed, so the audio thread never sees one go away.
@@ -98,6 +101,7 @@ struct EffectSlot {
             eq.reset();
             if (pc) pc->reset();
             clip.reset();
+            comp.reset();
             if (kd) kd->reset();
             if (dl) dl->reset();
             if (rv) rv->reset();
@@ -131,6 +135,9 @@ struct EffectSlot {
         } else if (t == kFxConsole && cs) {
             cs->prepare(sampleRate);
             cs->process(left, right, frames, snapshot.data());
+        } else if (t == kFxComp) {
+            comp.prepare(sampleRate);
+            comp.process(left, right, frames, snapshot.data());
         }
     }
 };

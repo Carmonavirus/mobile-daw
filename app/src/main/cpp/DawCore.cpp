@@ -571,6 +571,15 @@ void Core::readKey(int index, int slot, float* out) const {
     if (kd) kd->read(out);
 }
 
+void Core::readComp(int index, int slot, float* out) const {
+    out[fx::kCompOutGr] = 0.0f;
+    out[fx::kCompOutIn] = -120.0f;
+    if (index < 0 || index >= fx::kInsertTotal || slot < 0 || slot >= fx::kMaxSlots) return;
+    const auto& s = (*inserts_)[static_cast<size_t>(index)].slots[static_cast<size_t>(slot)];
+    if (s.type.load(std::memory_order_relaxed) != fx::kFxComp || s.bypass.load(std::memory_order_relaxed)) return;
+    s.comp.read(out);
+}
+
 void Core::previewNote(int channel, int pitch, float velocity) { pushPreview({channel, pitch, velocity, 0}); }
 
 void Core::previewHold(int channel, int pitch, float velocity, bool on) {

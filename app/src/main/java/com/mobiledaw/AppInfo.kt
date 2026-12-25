@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.62", "2026-12-25T14:20:00Z",
+            listOf(
+                "New Compressor plugin. Add it from + Add effect on any mixer track, the master or a channel. Threshold, Ratio (up to 20:1), Knee, Attack, Release, Makeup or Auto makeup, Mix for parallel compression, a sidechain low cut so the bass doesn't pump the whole mix, and Peak or RMS detection. A live curve shows the sound going in and a GR meter shows how much it is turned down. Presets: All-round, Vocal, Drum punch, Drum smash, 808 / bass, Mix glue and Peak catcher.",
+            ),
+        ),
+        Release(
             "0.12.61", "2026-12-25T13:30:00Z",
             listOf(
                 "Same size on every phone, windows too. 0.12.58 evened out the main screens, but windows (Projects, clip and pattern windows, menus) still followed the phone's own Display size and Font size, so on some phones their buttons stayed too big. The whole app, every window included, is now drawn at the same size on every phone.",

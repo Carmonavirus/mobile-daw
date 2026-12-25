@@ -76,7 +76,7 @@ const eng = {
   status: { pos: 0, playing: 0, countIn: 0, outputLatencyMs: -1, bufferLatencyMs: -1 },
   arrays: {},
   lastOut: new Float32Array(0),
-  want: { scope: 0, signal: null, pitch: null, key: null },
+  want: { scope: 0, signal: null, pitch: null, key: null, comp: null },
   wantSent: {},
   error: null,
 };
@@ -138,6 +138,7 @@ function onEngineMessage(m) {
     if (m.signal) { eng.arrays.signal = m.signal.data; s.signalIndex = m.signal.index; }
     if (m.pitch) { eng.arrays.pitch = m.pitch.data; s.pitchIndex = m.pitch.index; s.pitchSlot = m.pitch.slot; }
     if (m.key) { eng.arrays.key = m.key.data; s.keyIndex = m.key.index; s.keySlot = m.key.slot; }
+    if (m.comp) { eng.arrays.comp = m.comp.data; s.compIndex = m.comp.index; s.compSlot = m.comp.slot; }
     const ctx = eng.ctx;
     if (ctx) {
       s.bufferLatencyMs = (ctx.baseLatency || 0) * 1000;
