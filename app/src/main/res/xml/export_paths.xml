@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Rendered exports (WAV, MP3, stems, MIDI) that can be shared to other apps. -->
+<paths>
+    <cache-path name="exports" path="exports/" />
+    <!-- Settings → Update: the downloaded APK handed to Android's installer. -->
+    <cache-path name="updates" path="updates/" />
+    <!-- Piano roll → Photo: the camera writes the picture here. -->
+    <cache-path name="photos" path="photos/" />
+</paths>
