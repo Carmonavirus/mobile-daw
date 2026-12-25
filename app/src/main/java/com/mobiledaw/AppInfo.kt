@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.61", "2026-12-25T13:30:00Z",
+            listOf(
+                "Same size on every phone, windows too. 0.12.58 evened out the main screens, but windows (Projects, clip and pattern windows, menus) still followed the phone's own Display size and Font size, so on some phones their buttons stayed too big. The whole app, every window included, is now drawn at the same size on every phone.",
+            ),
+        ),
+        Release(
             "0.12.60", "2026-12-25T13:40:00Z",
             listOf(
                 "Mute works while the song plays. Muting a playlist row (or a clip) now silences it straight away, even long audio clips and stems that were already sounding; before, they kept playing until you pressed pause and play. Unmuting brings a long audio clip back in from the point the song is at. Other rows play on without a gap.",
