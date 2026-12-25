@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.63", "2026-12-25T14:55:00Z",
+            listOf(
+                "Imported audio (files, shared sounds, reels) and patterns rendered to audio no longer get a mixer track of their own, and never end up on the Vocals track. They play straight to the Master. To send one through a track, open the clip and pick it under Mixer track. Clips already in your projects keep the track they have. Mic recordings still go through the recordings track (Vocals).",
+            ),
+        ),
+        Release(
             "0.12.62", "2026-12-25T14:20:00Z",
             listOf(
                 "New Compressor plugin. Add it from + Add effect on any mixer track, the master or a channel. Threshold, Ratio (up to 20:1), Knee, Attack, Release, Makeup or Auto makeup, Mix for parallel compression, a sidechain low cut so the bass doesn't pump the whole mix, and Peak or RMS detection. A live curve shows the sound going in and a GR meter shows how much it is turned down. Presets: All-round, Vocal, Drum punch, Drum smash, 808 / bass, Mix glue and Peak catcher.",
