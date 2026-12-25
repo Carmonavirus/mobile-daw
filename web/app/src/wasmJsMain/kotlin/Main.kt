@@ -188,6 +188,7 @@ fun main() {
         WebFonts.bold = bold
         val app = WebApp.context
         ThemeStore.load(app)
+        com.mobiledaw.ui.theme.TextSize.load(app)
         val vm = DawViewModel(app)
         probeVm = vm
         registerProbe(::dawProbe, { vm.togglePlay() }) {
