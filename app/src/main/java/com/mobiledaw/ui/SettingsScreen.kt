@@ -42,6 +42,7 @@ import com.mobiledaw.DawViewModel
 import com.mobiledaw.ui.theme.DawColors
 import com.mobiledaw.ui.theme.ThemeChoice
 import com.mobiledaw.ui.theme.ThemePresets
+import com.mobiledaw.ui.theme.TextSize
 import com.mobiledaw.ui.theme.ThemeStore
 
 @Composable
@@ -155,6 +156,23 @@ fun SettingsScreen(vm: DawViewModel, onOpenProjects: () -> Unit, onDismiss: () -
                     SwatchRow("Notes & steps", ThemePresets.notes, choice.note) { pick(choice.copy(note = it)) }
                     Spacer(Modifier.height(14.dp))
                     SwatchRow("Accent (playhead, ghost notes, meters)", ThemePresets.accents, choice.accent) { pick(choice.copy(accent = it)) }
+                }
+                Spacer(Modifier.height(10.dp))
+                SectionCard {
+                    Text("Text size", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = DawColors.Ink)
+                    Text(
+                        "Makes all text in the app bigger or smaller. Your phone's own font size is not used.",
+                        fontSize = 12.sp,
+                        color = DawColors.Muted,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Row(Modifier.horizontalScroll(rememberScrollState())) {
+                        Segmented(
+                            options = TextSize.options.map { (pct, name) -> pct to "$name $pct%" },
+                            selected = TextSize.percent,
+                            onSelect = { TextSize.save(context, it) },
+                        )
+                    }
                 }
 
                 // ---------------------------------------------------------------- versions
