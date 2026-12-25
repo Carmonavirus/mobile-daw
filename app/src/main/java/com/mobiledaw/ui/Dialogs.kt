@@ -192,19 +192,19 @@ fun ProjectsDialog(vm: DawViewModel, onDismiss: () -> Unit) {
             TextAction("Export audio") { onDismiss(); vm.openExport() }
         }
         Spacer(Modifier.height(16.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("OPEN", fontSize = 11.sp, letterSpacing = 2.sp, color = DawColors.Muted, modifier = Modifier.weight(1f))
+        ActionRow {
             TextAction("Export project") { vm.shareProject(vm.project.name); onDismiss() }
-            Spacer(Modifier.size(6.dp))
             TextAction("Import project") {
                 // Any file: chat apps and cloud drives often hand a .zip over without a zip type,
                 // and the import checks the file itself.
                 importer.launch(arrayOf("*/*"))
             }
+            // Phone ⇄ friend's phone or laptop in one scan: the project and all its sounds go across.
+            TextAction("Transfer by QR", strong = true) { onDismiss(); vm.openQr() }
         }
-        Spacer(Modifier.height(6.dp))
-        // Phone ⇄ friend's phone or laptop in one scan: the project and all its sounds go across.
-        TextAction("Transfer by QR", strong = true) { onDismiss(); vm.openQr() }
+        Spacer(Modifier.height(14.dp))
+        // Own line: squeezed beside the buttons it wrapped letter by letter on narrow screens.
+        Text("OPEN", fontSize = 11.sp, letterSpacing = 2.sp, color = DawColors.Muted, maxLines = 1, modifier = Modifier.padding(start = 4.dp))
         Spacer(Modifier.height(4.dp))
         LazyColumn(Modifier.heightIn(max = 280.dp)) {
             items(saved, key = { it }) { item ->

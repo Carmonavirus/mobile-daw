@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.58", "2026-12-25T12:50:00Z",
+            listOf(
+                "Same size on every phone. The app now ignores the phone's own Display size and Font size settings and lays itself out the same way on every phone, so buttons take the same share of the screen everywhere and nothing gets pushed off. Tablets and computers keep their own size. In Projects, Export project, Import project and Transfer by QR share one row, and the OPEN label sits on its own line above your projects.",
+            ),
+        ),
+        Release(
             "0.12.57", "2026-12-24T23:10:00Z",
             listOf(
                 "Fits every phone. On smaller phones, or phones set to a bigger Display size or Font size, buttons were pushed off the screen; an audio clip's Delete button could vanish. The app now scales itself to fit the screen so it looks like it does on a normal-size phone, and rows of buttons in windows (Mute, Clone, Delete and others) move onto a second line instead of disappearing.",

@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -11,37 +12,47 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 
 /**
- * Makes the app lay out the same on every phone. The screens are designed for a phone at least
- * [DESIGN_MIN_WIDTH] wide with the normal text size. On a smaller phone, or one set to a larger
- * "Display size", everything is drawn a little smaller (down to [MIN_SHRINK]) so it still fits
- * as designed; a very large system "Font size" is capped at [MAX_FONT_SCALE] so labels don't push
- * buttons off the screen. Dialogs inherit this too. Phones that already fit are left untouched.
+ * Makes the app look the same on every phone, whatever the phone's own "Display size" and
+ * "Font size" settings. On a phone (short side under [TABLET_MIN_SIDE]) the app is laid out as
+ * if the screen's short side were exactly [PHONE_WIDTH] wide, the size it was designed on, and
+ * text uses the normal size. So everything takes the same share of the screen on every phone:
+ * a phone set to a big Display size no longer gets bigger buttons that push others off screen.
+ * Tablets and computer windows keep their own scale (with normal text size), since stretching a
+ * phone layout over them would make everything huge. Dialogs inherit this too.
  */
 @Composable
 fun FitToScreen(content: @Composable () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val base = LocalDensity.current
         val shortSide = min(maxWidth, maxHeight)
-        val shrink = if (shortSide < DESIGN_MIN_WIDTH && shortSide > 0.dp) {
-            (shortSide / DESIGN_MIN_WIDTH).coerceAtLeast(MIN_SHRINK)
+        val scale = if (shortSide > 0.dp && shortSide < TABLET_MIN_SIDE) {
+            (shortSide / PHONE_WIDTH).coerceIn(MIN_SCALE, MAX_SCALE)
         } else {
             1f
         }
-        val fontScale = base.fontScale.coerceIn(MIN_FONT_SCALE, MAX_FONT_SCALE)
-        if (shrink == 1f && fontScale == base.fontScale) {
+        if (scale == 1f && base.fontScale == 1f) {
             content()
         } else {
-            CompositionLocalProvider(LocalDensity provides Density(base.density * shrink, fontScale)) { content() }
+            CompositionLocalProvider(
+                LocalDensity provides Density(base.density * scale, 1f),
+                LocalFitScale provides scale,
+            ) { content() }
         }
     }
 }
 
-/** Narrowest screen (portrait width) the layouts are designed for. */
-val DESIGN_MIN_WIDTH = 380.dp
+/** The phone width (portrait) every phone is laid out at: a normal 1080-pixel phone at default size. */
+val PHONE_WIDTH = 411.dp
 
-/** Never draw smaller than this share of normal size, however small the screen. */
-const val MIN_SHRINK = 0.8f
+/** Screens whose short side is at least this are tablets/computers and keep their own scale. */
+val TABLET_MIN_SIDE = 600.dp
 
-/** System font size is followed between these (Android's "Large" is 1.15). */
-const val MIN_FONT_SCALE = 0.85f
-const val MAX_FONT_SCALE = 1.15f
+/** Limits for odd screens (very tiny or very wide phones), so nothing gets absurdly small or big. */
+const val MIN_SCALE = 0.6f
+const val MAX_SCALE = 1.4f
+
+/**
+ * How much [FitToScreen] scaled the app (1 = not at all). Sizes read from the system in dp
+ * (like the screen width) are divided by it to match the app's own dp.
+ */
+val LocalFitScale = staticCompositionLocalOf { 1f }
