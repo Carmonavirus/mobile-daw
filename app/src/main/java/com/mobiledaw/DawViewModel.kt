@@ -3611,14 +3611,12 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
             rest.audioClips.filter { it.lane == clip.lane && it.startTick >= clip.startTick }.map { it.startTick }).minOrNull()
         val roomSeconds = nextStart?.let { (it - clip.startTick) / ticksPerSecond } ?: Float.MAX_VALUE
         val seconds = minOf(r.fileSeconds, maxOf(r.clipSeconds, roomSeconds))
-        val full = now.mixerTracks.size >= MAX_MIXER_TRACKS
-        val trackId = if (full) null else now.nextMixerTrackId()
         val name = pattern.name.take(40)
         update {
             rest.copy(
-                mixerTracks = if (trackId != null) rest.mixerTracks + MixerTrack(trackId, name.take(24)) else rest.mixerTracks,
+                // Straight to the master: the user picks a mixer track in the clip window if they want one.
                 audioClips = rest.audioClips + AudioClip(
-                    rest.nextId(), clip.lane, clip.startTick, path, seconds, name, trackId,
+                    rest.nextId(), clip.lane, clip.startTick, path, seconds, name, MASTER_TRACK_ID,
                     fileSeconds = r.fileSeconds, muted = clip.muted,
                 ),
             )
@@ -3627,11 +3625,7 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         sentSlots.clear()
         undoSnapshot = before
         undoLabel = "Rendered ${pattern.name} to audio"
-        showAddedNotice(
-            if (full) "Rendered ${pattern.name} to audio. The mixer is full, so it plays through the recordings track."
-            else "Rendered ${pattern.name} to audio on its own mixer track.",
-            ok = true,
-        )
+        showAddedNotice("Rendered ${pattern.name} to audio.", ok = true)
     }
 
     /** First row from [from] down that has nothing between the two ticks (may be past the last row). */
@@ -3899,7 +3893,7 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Downloads the video or audio behind [link] (an Instagram reel), keeps its sound and puts it on
-     * playlist row [lane] with its own mixer track. With no [lane] (a link shared to the app) the
+     * playlist row [lane], playing straight to the master. With no [lane] (a link shared to the app) the
      * row picker opens, like for a shared file. Only runs when the user pastes or shares a link.
      */
     fun importFromLink(link: String, lane: Int?) {
@@ -3961,15 +3955,12 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Each file goes on [lane] after whatever is already on that row (or at bar 1 if it is empty),
-     * with a new mixer track named after it. Nothing is added to the channel rack.
+     * playing straight to the master (no mixer track until the user picks one). Nothing is added to the channel rack.
      */
     private fun placeImported(files: List<com.mobiledaw.model.AudioImport.Imported>, lane: Int) {
-        var full = false
         update { start ->
             var p = start
             files.forEach { f ->
-                val trackId = if (p.mixerTracks.size < MAX_MIXER_TRACKS) p.nextMixerTrackId() else null
-                if (trackId == null) full = true
                 val laneEnd = maxOf(
                     p.clips.filter { it.lane == lane }.maxOfOrNull { p.clipEnd(it) } ?: 0,
                     p.audioClips.filter { it.lane == lane }.maxOfOrNull { it.endTick(p.bpm) } ?: 0,
@@ -3977,8 +3968,7 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
                 // Start on a bar line.
                 val startTick = (laneEnd + TICKS_PER_BAR - 1) / TICKS_PER_BAR * TICKS_PER_BAR
                 p = p.copy(
-                    mixerTracks = if (trackId != null) p.mixerTracks + MixerTrack(trackId, f.name.take(24)) else p.mixerTracks,
-                    audioClips = p.audioClips + AudioClip(p.nextId(), lane, startTick, f.path, f.seconds, f.name, trackId, fileSeconds = f.seconds),
+                    audioClips = p.audioClips + AudioClip(p.nextId(), lane, startTick, f.path, f.seconds, f.name, MASTER_TRACK_ID, fileSeconds = f.seconds),
                 )
             }
             p
@@ -3989,10 +3979,7 @@ class DawViewModel(app: Application) : AndroidViewModel(app) {
         // Audio clips play in song mode.
         if (mode != PlayMode.SONG) switchMode(PlayMode.SONG)
         val what = if (files.size == 1) "\"${files[0].name}\"" else "${files.size} files"
-        audioImportMessage = when {
-            full -> "Added $what to row ${lane + 1}. The mixer is full ($MAX_MIXER_TRACKS tracks), so it plays through the recordings track."
-            else -> "Added $what to row ${lane + 1} with its own mixer track."
-        }
+        audioImportMessage = "Added $what to row ${lane + 1}."
     }
 
     /** Where recordings are saved. */

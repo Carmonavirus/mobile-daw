@@ -26,6 +26,12 @@ object AppInfo {
     /** Newest first. Add an entry here with every update. */
     val releases = listOf(
         Release(
+            "0.12.64", "2026-12-25T15:05:00Z",
+            listOf(
+                "Imported audio (files, shared sounds, reels) and patterns rendered to audio no longer get a mixer track of their own, and never end up on the Vocals track. They play straight to the Master. To send one through a track, open the clip and pick it under Mixer track. Clips already in your projects keep the track they have. Mic recordings still go through the recordings track (Vocals).",
+            ),
+        ),
+        Release(
             "0.12.63", "2026-12-25T15:00:00Z",
             listOf(
                 "Text size setting: Settings → Appearance → Text size. Pick Small (85%), Default (100%), Large (115%) or Larger (130%) and all text in the app follows it, windows and menus included. Your phone's own font size is still ignored, so the app looks the same on every phone until you choose otherwise.",

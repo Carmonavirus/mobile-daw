@@ -23,7 +23,7 @@ import com.mobiledaw.ui.theme.DawColors
 
 /**
  * Playlist row menu → "Add audio from a link": paste an Instagram reel link (Share → Copy link)
- * and its sound lands on that row with its own mixer track. A copied link is filled in already.
+ * and its sound lands on that row, playing straight to the master. A copied link is filled in already.
  */
 @Composable
 fun LinkImportDialog(vm: DawViewModel) {
