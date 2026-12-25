@@ -33,6 +33,7 @@ object SequenceCompiler {
         // Audio clips play on hidden engine slots after the channels (see ClipSlots, DawViewModel.syncEngine).
         val layout = ClipSlots.layout(project)
         for (clip in project.audioClips) {
+            if (project.silent(clip)) continue
             val (slot, key) = layout.of(clip) ?: continue
             out += slot
             out += clip.startTick

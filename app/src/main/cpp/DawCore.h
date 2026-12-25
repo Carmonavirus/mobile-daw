@@ -270,6 +270,10 @@ private:
     void adoptSamples();
     void jumpTo(int64_t tick);
     void resumeLongSamples();
+    // Audio thread, while playing: after a new sequence replaces `old`, fades sounds whose
+    // events are gone (a muted row or clip, a deleted note) and starts audio clips that should
+    // now be sounding mid-way (an unmuted row), instead of waiting for stop and play.
+    void followLiveEdit(const Sequence* old);
     // Returns the left (or mono) output; writes the right one to *right when given.
     float sampleTick(Voice& v, const SampleData* data, const SampleShape* shape = nullptr, float* right = nullptr);
     SampleShape shapeFor(int channel) const;

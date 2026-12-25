@@ -34,7 +34,11 @@ object ClipSlots {
     }
 
     class Layout(val slots: List<Slot>, private val keys: Map<Long, Pair<Int, Int>>, val dropped: Int) {
-        /** Engine slot and key of a clip, or null when it doesn't play (muted, or no free slot). */
+        /**
+         * Engine slot and key of a clip, or null when there was no free slot. Muted clips (and
+         * clips on muted rows) keep their slot so muting or unmuting while the song plays never
+         * moves the other clips to other slots; the song just leaves their notes out.
+         */
         fun of(clip: AudioClip): Pair<Int, Int>? = keys[clip.id]
     }
 
@@ -60,7 +64,6 @@ object ClipSlots {
         val keys = HashMap<Long, Pair<Int, Int>>()
         var dropped = 0
         for (clip in project.audioClips) {
-            if (project.silent(clip)) continue
             val key = groupKey(clip)
             val src = sourceKey(clip)
             val (a, b) = ClipEdit.trimFractions(clip)
