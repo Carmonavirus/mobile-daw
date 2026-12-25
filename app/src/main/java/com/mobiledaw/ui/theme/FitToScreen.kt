@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.min
  * Makes the app look the same on every phone, whatever the phone's own "Display size" and
  * "Font size" settings. On a phone (short side under [TABLET_MIN_SIDE]) the app is laid out as
  * if the screen's short side were exactly [PHONE_WIDTH] wide, the size it was designed on, and
- * text uses the normal size. So everything takes the same share of the screen on every phone:
+ * text uses the app's own Text size setting ([TextSize], 100 % by default). So everything takes the same share of the screen on every phone:
  * a phone set to a big Display size no longer gets bigger buttons that push others off screen.
  * Tablets and computer windows keep their own scale (with normal text size), since stretching a
  * phone layout over them would make everything huge. Dialogs inherit this too.
@@ -33,11 +33,12 @@ fun FitToScreen(content: @Composable () -> Unit) {
         }
         // The window's size in the app's own dp, for layout decisions (see WindowSize.kt).
         val screen = DpSize(maxWidth / scale, maxHeight / scale)
-        if (scale == 1f && base.fontScale == 1f) {
+        val fontScale = TextSize.scale
+        if (scale == 1f && base.fontScale == fontScale) {
             CompositionLocalProvider(LocalAppScreen provides screen) { content() }
         } else {
             CompositionLocalProvider(
-                LocalDensity provides Density(base.density * scale, 1f),
+                LocalDensity provides Density(base.density * scale, fontScale),
                 LocalAppScreen provides screen,
             ) { content() }
         }

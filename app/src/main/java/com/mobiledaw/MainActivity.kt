@@ -23,19 +23,24 @@ class MainActivity : ComponentActivity() {
     /** True when this activity replaces one that went away for a config change (onStop skipped onPause). */
     private var resumedFromConfigChange = false
 
+    /** Rebuilds the activity so a new Text size reaches every window (see TextSize). */
+    private val rebuild: () -> Unit = { recreate() }
+
     /**
      * Same UI size on every phone. The phone's own Display size and Font size settings are
      * replaced here, before anything is drawn: a phone is laid out as if its short side were
-     * [com.mobiledaw.ui.theme.PHONE_WIDTH] wide, with normal text size. Doing it on the activity
+     * [com.mobiledaw.ui.theme.PHONE_WIDTH] wide, with the app's own Text size (Settings). Doing it on the activity
      * (not only inside Compose) also covers dialogs and popups, which get their own window and
-     * read the density from the activity again. Tablets keep their density; text size is normal.
+     * read the density from the activity again. Tablets keep their density.
      */
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(newBase)
         val res = newBase.resources
         val dm = res.displayMetrics
         val override = Configuration()
-        override.fontScale = 1f
+        // The phone's Font size is ignored; the app's own Text size setting is used instead.
+        com.mobiledaw.ui.theme.TextSize.load(newBase)
+        override.fontScale = com.mobiledaw.ui.theme.TextSize.scale
         val shortPx = minOf(dm.widthPixels, dm.heightPixels)
         if (res.configuration.smallestScreenWidthDp in 1 until TABLET_MIN_DP && shortPx > 0) {
             val phoneDp = com.mobiledaw.ui.theme.PHONE_WIDTH.value
@@ -53,6 +58,8 @@ class MainActivity : ComponentActivity() {
         // Google sign-in for Drive sync shows its consent screen over this activity.
         com.mobiledaw.cloud.CloudPlatform.attach(this)
         ThemeStore.load(this)
+        // A new Text size is rebuilt into the activity's font scale, so every dialog follows it.
+        com.mobiledaw.ui.theme.TextSize.onChanged = rebuild
         val transparent = android.graphics.Color.TRANSPARENT
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(transparent, transparent),
@@ -155,6 +162,11 @@ class MainActivity : ComponentActivity() {
         }
         vm.onPause()
         super.onStop()
+    }
+
+    override fun onDestroy() {
+        if (com.mobiledaw.ui.theme.TextSize.onChanged === rebuild) com.mobiledaw.ui.theme.TextSize.onChanged = null
+        super.onDestroy()
     }
 
     private companion object {
